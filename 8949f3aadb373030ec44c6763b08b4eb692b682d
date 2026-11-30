@@ -1,0 +1,150 @@
+VERSION
+  fcb3905981a468ac 1
+scripts/qa.py
+  fcb3905981a468ac 1-45
+templates/project/knowledge/accounts.example.md
+  fcb3905981a468ac 1-31
+templates/project/knowledge/policies/global.md
+  fcb3905981a468ac 1-12
+executors/ego/data.mjs
+  fcb3905981a468ac 1-209
+scripts/doctor.py
+  fcb3905981a468ac 1-231
+SKILL.md
+  fcb3905981a468ac 1-79
+CHANGELOG.md
+  fcb3905981a468ac 1-6,8-10
+executors/ego/evidence.mjs
+  fcb3905981a468ac 1-429
+scripts/qa_common.py
+  fcb3905981a468ac 1-138
+scripts/install.py
+  fcb3905981a468ac 1-123
+docs/tests.md
+  fcb3905981a468ac 1-116
+scripts/data.py
+  fcb3905981a468ac 1-131
+AGENTS.md
+  fcb3905981a468ac 1-6,8-30
+scripts/cases.py
+  fcb3905981a468ac 1-1245
+executors/ego/doctor.mjs
+  fcb3905981a468ac 1-34
+templates/project/data/adapter.mjs
+  fcb3905981a468ac 1-38
+README.md
+  fcb3905981a468ac 1-12,14-82
+templates/project/.gitignore
+  fcb3905981a468ac 1-3
+scripts/replay.py
+  fcb3905981a468ac 1-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "8949f3aadb373030ec44c6763b08b4eb692b682d",
+  "prompts": {
+    "fcb3905981a468ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0ea0a5b-22cb-437e-8602-5a7d420e905a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 3264,
+      "total_deletions": 11,
+      "accepted_lines": 3250,
+      "overriden_lines": 3,
+      "per_file_stats": {
+        "SKILL.md": {
+          "additions": 79,
+          "accepted_lines": 79
+        },
+        "AGENTS.md": {
+          "additions": 30,
+          "accepted_lines": 29,
+          "overriden_lines": 1
+        },
+        "templates/project/knowledge/policies/global.md": {
+          "additions": 12,
+          "accepted_lines": 12
+        },
+        "scripts/cases.py": {
+          "additions": 1245,
+          "accepted_lines": 1245
+        },
+        "scripts/qa_common.py": {
+          "additions": 139,
+          "deletions": 1,
+          "accepted_lines": 138
+        },
+        "scripts/install.py": {
+          "additions": 123,
+          "accepted_lines": 123
+        },
+        "CHANGELOG.md": {
+          "additions": 10,
+          "accepted_lines": 9,
+          "overriden_lines": 1
+        },
+        "templates/project/.gitignore": {
+          "additions": 3,
+          "accepted_lines": 3
+        },
+        "templates/project/data/adapter.mjs": {
+          "additions": 38,
+          "accepted_lines": 38
+        },
+        "docs/tests.md": {
+          "additions": 116,
+          "accepted_lines": 116
+        },
+        "scripts/qa.py": {
+          "additions": 45,
+          "accepted_lines": 45
+        },
+        "VERSION": {
+          "additions": 1,
+          "accepted_lines": 1
+        },
+        "scripts/replay.py": {
+          "additions": 266,
+          "accepted_lines": 266
+        },
+        "executors/ego/data.mjs": {
+          "additions": 212,
+          "deletions": 3,
+          "accepted_lines": 209
+        },
+        "scripts/data.py": {
+          "additions": 131,
+          "accepted_lines": 131
+        },
+        "README.md": {
+          "additions": 82,
+          "accepted_lines": 81,
+          "overriden_lines": 1
+        },
+        "executors/ego/doctor.mjs": {
+          "additions": 35,
+          "deletions": 1,
+          "accepted_lines": 34
+        },
+        "executors/ego/evidence.mjs": {
+          "additions": 429,
+          "accepted_lines": 429
+        },
+        "templates/project/knowledge/accounts.example.md": {
+          "additions": 31,
+          "accepted_lines": 31
+        },
+        "scripts/doctor.py": {
+          "additions": 237,
+          "deletions": 6,
+          "accepted_lines": 231
+        }
+      }
+    }
+  }
+}
