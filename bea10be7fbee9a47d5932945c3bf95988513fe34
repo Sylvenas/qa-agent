@@ -1,0 +1,74 @@
+CHANGELOG.md
+  a0b4720b84a97214 5-13
+executors/proxy/README.md
+  a0b4720b84a97214 1-47
+SKILL.md
+  a0b4720b84a97214 61
+executors/proxy/mitm_addon.py
+  a0b4720b84a97214 1-61
+scripts/webview_mock.py
+  a0b4720b84a97214 1-247
+README.md
+  a0b4720b84a97214 75,83
+VERSION
+  a0b4720b84a97214 1
+docs/tests.md
+  a0b4720b84a97214 78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "bea10be7fbee9a47d5932945c3bf95988513fe34",
+  "prompts": {
+    "a0b4720b84a97214": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "61656a5d-a26f-4643-8621-89c11d8afd73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 376,
+      "total_deletions": 8,
+      "accepted_lines": 370,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "scripts/webview_mock.py": {
+          "additions": 247,
+          "accepted_lines": 247
+        },
+        "executors/proxy/mitm_addon.py": {
+          "additions": 67,
+          "deletions": 6,
+          "accepted_lines": 61
+        },
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "docs/tests.md": {
+          "additions": 2,
+          "accepted_lines": 2
+        },
+        "SKILL.md": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "README.md": {
+          "additions": 2,
+          "accepted_lines": 2
+        },
+        "executors/proxy/README.md": {
+          "additions": 47,
+          "accepted_lines": 47
+        },
+        "CHANGELOG.md": {
+          "additions": 9,
+          "accepted_lines": 9
+        }
+      }
+    }
+  }
+}
