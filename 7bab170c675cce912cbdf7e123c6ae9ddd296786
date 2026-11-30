@@ -1,0 +1,97 @@
+README.md
+  aa4c67e1328a5089 50,55,67
+scripts/cases.py
+  aa4c67e1328a5089 37-38,310-346,455-457,461,685-703,1023-1033,1214
+CHANGELOG.md
+  aa4c67e1328a5089 5-13
+scripts/report.py
+  aa4c67e1328a5089 161-162
+SKILL.md
+  aa4c67e1328a5089 3,8,15,39,41,43-48,51,53,55,79
+docs/scope.md
+  aa4c67e1328a5089 1-131,138-223
+scripts/scope.py
+  aa4c67e1328a5089 1-749
+docs/tests.md
+  aa4c67e1328a5089 4,37-38,54,87,92
+docs/scripts.md
+  aa4c67e1328a5089 5
+VERSION
+  aa4c67e1328a5089 1
+templates/project/README.md
+  aa4c67e1328a5089 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "7bab170c675cce912cbdf7e123c6ae9ddd296786",
+  "prompts": {
+    "aa4c67e1328a5089": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0125f05d-9ad8-4620-98b1-92f5b5f03cec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 1143,
+      "total_deletions": 80,
+      "accepted_lines": 1081,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "docs/scripts.md": {
+          "additions": 1,
+          "accepted_lines": 1
+        },
+        "scripts/scope.py": {
+          "additions": 782,
+          "deletions": 33,
+          "accepted_lines": 749
+        },
+        "CHANGELOG.md": {
+          "additions": 9,
+          "accepted_lines": 9
+        },
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "SKILL.md": {
+          "additions": 16,
+          "deletions": 8,
+          "accepted_lines": 16
+        },
+        "docs/scope.md": {
+          "additions": 245,
+          "deletions": 28,
+          "accepted_lines": 217
+        },
+        "scripts/report.py": {
+          "additions": 2,
+          "accepted_lines": 2
+        },
+        "scripts/cases.py": {
+          "additions": 76,
+          "deletions": 3,
+          "accepted_lines": 76
+        },
+        "README.md": {
+          "additions": 3,
+          "deletions": 2,
+          "accepted_lines": 3
+        },
+        "templates/project/README.md": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "docs/tests.md": {
+          "additions": 7,
+          "deletions": 4,
+          "accepted_lines": 6
+        }
+      }
+    }
+  }
+}
