@@ -8,7 +8,7 @@
 ```yaml
 name: Tax Rates：新建 tax group 的表单校验
 platform: web               # web | app | api，决定用哪个执行工具（config.yaml 的 executors）
-device: android             # 只有 app 用例写：macos | windows | android | ios；ios 用 agent-device
+device: ios                 # 只有 app 用例写：ios | android | macos | windows；执行工具按 config.yaml 的 executors 里 app_<device>，没有再看 app
 target: tax-rates           # config.yaml 里 targets 的 key，和所在目录同名
 role: settings-user         # knowledge/accounts.local.md 的角色 key；多个角色时写成列表
 tags: [tax-rates, validation]   # known-bug：按现在的代码预期会失败，用来复测已知问题

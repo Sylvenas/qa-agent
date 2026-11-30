@@ -15,7 +15,7 @@ python3 ~/Developer/qa-agent/scripts/install.py        # 装 PyYAML、挂到 ~/.
 python3 ~/.claude/skills/qa-agent/scripts/doctor.py    # 自检；在项目目录里跑还会检查项目
 ```
 
-网页测试要用 [ego lite](https://lite.ego.app/)（`ego-browser skill` 能打印用法就是装好了），只测 App、接口的可以不装。Node 脚本都在 ego 的 Node 进程里跑，不需要另装 Node 依赖。更新：`git pull` 后看 [`CHANGELOG.md`](CHANGELOG.md)。
+网页测试要用 [ego lite](https://lite.ego.app/)（`ego-browser skill` 能打印用法就是装好了），只测 App、接口的可以不装。iOS App 用 [agent-device](https://github.com/callstack/agent-device)（`npm install -g agent-device`，要 Xcode），见 `executors/agent-device/README.md`。Node 脚本都在 ego 的 Node 进程里跑，不需要另装 Node 依赖。更新：`git pull` 后看 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 两层
 
@@ -67,7 +67,8 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | `scope.py` | 定范围：检查字段地图和需求清单、和代码改动对账（`check`），画范围图和结果图（`draw`） |
 | `cases.py` | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`） |
 | `knowledge.py` | 知识库的选取、按运行结果沉淀、人工确认、过期检测 |
-| `replay.py` | 按录制回放 |
+| `replay.py` | 按录制回放（网页、App） |
+| `device.py` | App 用例用 agent-device 执行时的会话和取证 |
 | `report.py` | 从 `run.json` 生成 `报告.md` |
 | `data.py` | 造数和清理（通用部分在 `executors/ego/data.mjs`，每类数据怎么造在项目的 `data/adapter.mjs`） |
 | `mock.py` | 只测前端时的接口假数据：从真实证据存、按用例生成规则、和真实返回比字段 |
@@ -77,7 +78,7 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | 目录 | 状态 |
 | --- | --- |
 | `executors/ego/` | Web：取证（`evidence.mjs`）、回放运行时、造数、接口假数据 |
-| `executors/agent-device/` | iOS 等设备：规划中 |
+| `executors/agent-device/` | iOS App 和 App 里的网页（WebView）：会话、取证（`scripts/device.py`）、`.ad` 录制回放 |
 | `executors/http/` | 接口测试：规划中 |
 
 项目专用的执行工具（比如某个 App 自己的 MCP）放项目的 `.qa-agent/executors/<名字>/`。

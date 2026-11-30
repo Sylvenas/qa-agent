@@ -21,10 +21,19 @@ targets: {{}}
 #  checkout:
 #    platform: web
 #    url: /checkout
+#  settings-web:            # App 里的页面：platform: app，写 device；link 是直接打开这一页的 deep link（可选）
+#    platform: app
+#    device: ios
+#    link: myapp://settings
 
 # 每个平台用哪个执行工具（引擎 executors/ 下的目录名；项目自己的放在本目录 executors/ 下）
 executors:
   web: ego
+#  app_ios: agent-device    # App 用例按 app_<device>，没有再看 app；见引擎 executors/agent-device/README.md
+
+# agent-device 的设备和被测 App（有 iOS 用例时才写）
+#agent_device:
+#  ios: {{ device: "iPhone 16", app: com.example.app }}   # 模拟器名或 UDID；bundle id
 
 defaults:
   role: {role}            # knowledge/accounts.local.md 里的角色 key

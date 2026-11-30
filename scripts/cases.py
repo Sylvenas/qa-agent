@@ -600,6 +600,9 @@ def vacuous(clause: str) -> str | None:
     return c if c in VACUOUS else None
 
 
+DEVICES = ("ios", "android", "macos", "windows")
+
+
 def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) -> None:
     file = show(case.path)
     d = case.data
@@ -617,6 +620,15 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
         rep.add(file, "提醒", "", f"platform 和 config.yaml 里 {case.target} 的不一致")
     if case.path.parent.name != case.target:
         rep.add(file, "提醒", "", f"文件放在 {case.path.parent.name}/ 下，但 target 是 {case.target}")
+    if case.platform == "app":
+        dev = d.get("device") or (targets.get(case.target) or {}).get("device")
+        execs = config().get("executors") or {}
+        if dev not in DEVICES:
+            rep.add(file, "错误", "", f"App 用例要写 device（{' | '.join(DEVICES)}）")
+        elif not (execs.get(f"app_{dev}") or execs.get("app")):
+            rep.add(file, "错误", "", f"config.yaml 的 executors 里没有 app_{dev} 或 app：不知道用哪个执行工具")
+        elif (execs.get(f"app_{dev}") or execs.get("app")) == "agent-device" and dev not in (config().get("agent_device") or {}):
+            rep.add(file, "错误", "", f"用 agent-device，但 config.yaml 的 agent_device 里没有 {dev}（device、app）")
 
     fmap = feature_map(case.platform, case.target) if case.target else None
     covered_required: set[str] = set()
@@ -869,6 +881,9 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
     case = rec.get("case")
     if not case or not (QA / case).exists():
         rep.add(file, "错误", "", f"对应的用例 {case} 不存在")
+    if rec.get("driver") == "agent-device":
+        check_device_recording(path, rec, rep, base, untracked)
+        return
     for s in rec["steps"]:
         for a in (s.get("actions") or []) if isinstance(s, dict) else []:
             if isinstance(a, dict) and "sleep" in a:
@@ -917,6 +932,62 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
         weak.append("加了 known_bug（失败不再算新问题）")
     if weak and renamed:
         weak[0] = f"（和 {renamed} 比，看起来是改名）" + weak[0]
+    report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
+
+
+def check_device_recording(path: Path, rec: dict, rep: Report, base: str | None, untracked: list[str]) -> None:
+    """App 录制：JSON 记用例和步骤，操作和检查在同目录的 .ad 里（# qa-step 标出每一步从哪行开始）。"""
+    import device
+    file = show(path)
+    script = path.parent / str(rec.get("script") or "")
+    if not rec.get("script") or not script.exists():
+        rep.add(file, "错误", "", f"script 指向的 .ad 不存在：{rec.get('script')}")
+        return
+    text = script.read_text(encoding="utf-8")
+    ids = [s.get("id") for s in rec["steps"] if isinstance(s, dict)]
+    marked = [sid for _, sid in device.ad_marks(text)]
+    for sid in ids:
+        if sid not in marked:
+            rep.add(file, "错误", sid, f"{script.name} 里没有 `# qa-step {sid}`：回放失败时对不到这一步")
+    for sid in marked:
+        if sid not in ids:
+            rep.add(file, "错误", sid, f"{script.name} 标了 `# qa-step {sid}`，录制的 steps 里没有")
+    for n, line in device.ad_lines(text):
+        parts = line.split()
+        if parts[0] == "wait" and len(parts) == 2 and parts[1].isdigit():
+            rep.add(file, "错误", "", f"{script.name} 第 {n} 行只等时间（{line}）：改成 wait 一个看得到的文字或元素")
+    if not device.ad_checks(text):
+        rep.add(file, "错误", "", f"{script.name} 里没有检查（wait / is / get / find）：回放只会点，判不了对错")
+    kb = rec.get("known_bug")
+    if kb and kb.get("step") not in ids:
+        rep.add(file, "错误", "", f"known_bug.step {kb.get('step')} 不在 steps 里")
+    case_path = QA / str(rec.get("case") or "")
+    if case_path.exists():
+        csteps = [x for x in (yaml.safe_load(case_path.read_text(encoding="utf-8")) or {}).get("steps") or [] if isinstance(x, dict)]
+        by_step = device.ad_step_checks(text)
+        for i, sid in enumerate(ids):
+            if i < len(csteps):
+                for gap in device.expect_gaps(csteps[i].get("expect"), by_step.get(sid, [])):
+                    rep.add(file, "提醒", sid, gap)
+    if not base:
+        return
+    old_json, old_ad = base_text(path, base), base_text(script, base)
+    if old_json is None:
+        untracked.append(file)
+        return
+    weak = []
+    if old_ad is not None:
+        no, nn = len(device.ad_checks(old_ad)), len(device.ad_checks(text))
+        if nn < no:
+            weak.append(f"{script.name} 少了 {no - nn} 个检查")
+        elif set(device.ad_checks(old_ad)) - set(device.ad_checks(text)):
+            rep.add(file, "提醒", "", f"{script.name} 改了检查的内容，确认没有放宽")
+    try:
+        old = json.loads(old_json)
+    except json.JSONDecodeError:
+        old = {}
+    if rec.get("known_bug") and not old.get("known_bug"):
+        weak.append("加了 known_bug（失败不再算新问题）")
     report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
 
 

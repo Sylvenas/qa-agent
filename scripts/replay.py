@@ -3,6 +3,7 @@
 
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/<功能>            # 跑一个目录下全部录制
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/<功能>/03-xxx.json --verify
+  python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/app/<功能>            # App 录制（driver: agent-device）一样跑
 
 结果写进 runs/<run-id>/run.json（mode: replay，格式同 AI 执行），每跑完一条就更新一次，并打印汇总。
 每条录制的结论：
@@ -172,7 +173,7 @@ def main() -> None:
     if not files:
         sys.exit("没有找到录制文件")
     cfg = qa_common.config(QA)
-    base = cfg["env"]["web"].rstrip("/")
+    base = ((cfg.get("env") or {}).get("web") or "").rstrip("/")
     run_id = args.run_id or new_run_id()
     run_dir = QA / "runs" / run_id
     if (run_dir / "run.json").exists():
@@ -209,6 +210,14 @@ def main() -> None:
             try:
                 if not case.exists() or case_hash(case) != rec.get("case_hash"):
                     res = {"verdict": "stale", "detail": "用例文件改过（或不存在），录制作废，要 AI 重新执行并录制", "steps": [], "cleanup": []}
+                elif rec.get("driver") == "agent-device":
+                    import device
+                    res = device.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id, args.timeout)
+                    if res["verdict"] in BAD and not args.no_retry:
+                        first = res
+                        res = device.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id + "-retry", args.timeout)
+                        if res["verdict"] == "pass":
+                            res["verdict"], res["detail"] = "flaky", f"第一次：{first.get('detail')}"
                 else:
                     role = rec["role"]
                     if role not in accounts:
@@ -223,15 +232,15 @@ def main() -> None:
                         res = run_case({**job, "testId": test_id + "-retry"}, run_dir, args.timeout)
                         if res["verdict"] == "pass":
                             res["verdict"], res["detail"] = "flaky", f"第一次：{first.get('detail')}"
-                    kb = rec.get("known_bug")
-                    if kb and not cleanup_failed(res):
-                        failed = next((s for s in res.get("steps", []) if s["verdict"] != "pass"), None)
-                        expect_text = kb.get("detail_contains")
-                        if failed and failed["id"] == kb["step"] and failed["verdict"] == "fail" and (not expect_text or expect_text in (failed.get("detail") or "")):
-                            res["verdict"] = "known-bug"
-                            res["detail"] = f"已知 bug 仍在（{kb.get('record', '')}）：{failed.get('detail')}"
-                        elif res["verdict"] == "pass":
-                            res["verdict"], res["detail"] = "fixed?", f"标了已知 bug（{kb.get('record', '')}）却通过了，可能已修"
+                kb = rec.get("known_bug") if res["verdict"] != "stale" else None
+                if kb and not cleanup_failed(res):
+                    failed = next((s for s in res.get("steps", []) if s["verdict"] != "pass"), None)
+                    expect_text = kb.get("detail_contains")
+                    if failed and failed["id"] == kb["step"] and failed["verdict"] == "fail" and (not expect_text or expect_text in (failed.get("detail") or "")):
+                        res["verdict"] = "known-bug"
+                        res["detail"] = f"已知 bug 仍在（{kb.get('record', '')}）：{failed.get('detail')}"
+                    elif res["verdict"] == "pass":
+                        res["verdict"], res["detail"] = "fixed?", f"标了已知 bug（{kb.get('record', '')}）却通过了，可能已修"
             except Exception as e:  # noqa: BLE001  一条出错不丢掉其余结果
                 res = {"verdict": "error", "detail": f"调度出错：{e}", "steps": [], "cleanup": []}
             if cleanup_failed(res):

@@ -112,6 +112,17 @@ def accounts_roles(qa: Path) -> tuple[dict[str, str], dict[str, str | None]]:
     return roles, emails
 
 
+def check_agent_device(qa: Path) -> None:
+    """App 用例用 agent-device 时：命令、设备、被测 App（细节在 device.py check）。"""
+    p = subprocess.run([sys.executable, str(ENGINE / "scripts" / "device.py"), "check"], capture_output=True, text=True,
+                       timeout=300, env={**os.environ, "QA_AGENT_PROJECT": str(qa)})
+    lines = [l.split("\t") for l in p.stdout.splitlines() if l.count("\t") == 2]
+    if not lines:
+        bad("agent-device 检查没有结果", (p.stderr or p.stdout).strip()[-300:] or "单独跑 device.py check 看报错")
+    for level, msg, nxt in lines:
+        {"ok": lambda: ok(msg), "warn": lambda: warn(msg, nxt), "fail": lambda: bad(msg, nxt)}.get(level, lambda: warn(msg, nxt))()
+
+
 def check_project(qa: Path, has_ego: bool, login: bool) -> None:
     sys.path.insert(0, str(ENGINE / "scripts"))
     import qa_common
@@ -144,6 +155,8 @@ def check_project(qa: Path, has_ego: bool, login: bool) -> None:
     filled = {r: p for r, p in roles.items() if p}
     if not (qa / "knowledge" / "accounts.local.md").exists():
         bad("没有 knowledge/accounts.local.md", "复制 accounts.example.md，问用户要测试账号，填角色和 ego profile")
+    elif not filled and not any((t or {}).get("platform", "web") == "web" for t in (cfg.get("targets") or {}).values()) and cfg.get("targets"):
+        warn("accounts.local.md 里还没有角色", "只测 App 时，把角色和设备上登录的账号写进表（不用 ego profile）")
     elif not filled:
         bad("accounts.local.md 里还没有角色对应到 ego profile", "问用户要测试账号和密码、用哪个 ego profile；在那个 profile 里登录后，把角色 key 和 profile 名填进表")
     else:
@@ -168,6 +181,8 @@ def check_project(qa: Path, has_ego: bool, login: bool) -> None:
              "按改动挑用例、知识过期检测会跳过它们；要用的话在 code 里写对 path，或写 code_root")
     elif cfg.get("code"):
         ok(f"代码仓库 {len(cfg['code'])} 个都找得到")
+    if cfg.get("agent_device") or "agent-device" in (cfg.get("executors") or {}).values():
+        check_agent_device(qa)
     if login:
         if not has_ego:
             bad("要核对登录，但没有 ego-browser", f"到 {EGO_URL} 下载 ego lite")

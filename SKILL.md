@@ -1,11 +1,11 @@
 ---
 name: qa-agent
-description: 测试智能体：在测试环境端到端测 web 功能，先列字段地图、需求清单画范围图给人确认，写用例并做写入前检查、按用例执行留证据、另起 agent 核对、出测试报告和结果图、录制回放、造数和清理、只测前端时用接口假数据，并维护项目的 QA 知识库。当用户说「帮我测一下这个需求」「AI 测试 / 自测 / 端到端测试」「提测前跑一遍」「修完复测」「按 case 测」「重放上次的用例」「出测试报告」「这个需求要测哪些」「范围图」「e2e test this PR」，或给了 Jira、PR、PRD、Slack 讨论加一句要测，或提到 qa-agent、.qa-agent 时使用；项目里还没有 .qa-agent/ 的，先用它的 init 建。替代已废弃的 feature-test、ego-case-replay、web-e2e-verification。不用于：生产环境、单元测试、只在 localhost 上看一眼。
+description: 测试智能体：在测试环境端到端测 web 功能和 iOS App（含 App 里的网页 / WebView），先列字段地图、需求清单画范围图给人确认，写用例并做写入前检查、按用例执行留证据、另起 agent 核对、出测试报告和结果图、录制回放、造数和清理、只测前端时用接口假数据，并维护项目的 QA 知识库。当用户说「帮我测一下这个需求」「AI 测试 / 自测 / 端到端测试」「提测前跑一遍」「修完复测」「按 case 测」「重放上次的用例」「出测试报告」「这个需求要测哪些」「范围图」「在 iOS 模拟器上测」「测 App 里的网页」「e2e test this PR」，或给了 Jira、PR、PRD、Slack 讨论加一句要测，或提到 qa-agent、.qa-agent 时使用；项目里还没有 .qa-agent/ 的，先用它的 init 建。替代已废弃的 feature-test、ego-case-replay、web-e2e-verification。不用于：生产环境、单元测试、只在 localhost 上看一眼。
 ---
 
 # qa-agent
 
-> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 只有 ego 一个执行工具，App、接口的执行工具还没接入。缺的部分如实告诉用户。
+> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，iOS App（含 WebView）用 agent-device；接口的执行工具还没接入。缺的部分如实告诉用户。
 
 两层：
 - **引擎**（本 skill 的目录，加载时显示的 Base directory；装在 `~/.claude/skills/qa-agent`）：方法、脚本、执行工具、文档、新项目模板。下面写 `$E` 指它，写命令时用 `~/.claude/skills/qa-agent`（允许列表按这个写）；那个路径不存在时用实际目录。
@@ -28,6 +28,7 @@ description: 测试智能体：在测试环境端到端测 web 功能，先列�
    密码只在这一次登录时用，不写进任何文件（账号表、`run.json`、知识库、报告、提交说明都不写）。之后靠 ego profile 里保存的登录态，过期了再问用户要。
 4. **没有 ego、又要测网页**：告诉用户「网页测试要用 ego lite，请到 https://lite.ego.app/ 下载安装，按它的引导走完，好了告诉我」，等用户说好再继续。只测 App、接口的不用装。
 5. **格式版本旧**：跑 `python3 $E/scripts/init.py --upgrade`，把它列出的「要你处理」逐条处理。
+6. **要测 iOS App**：按 `$E/executors/agent-device/README.md`「准备」配 `config.yaml` 的 `executors`、`agent_device`；没有 agent-device 就跑 `npm install -g agent-device`。Xcode 要和 macOS 版本配套，runner 起不来、点击没反应多半是 Xcode 太旧，请用户升级，不要自己装。
 
 ## 每次开始前
 
@@ -57,11 +58,12 @@ description: 测试智能体：在测试环境端到端测 web 功能，先列�
 ## 执行
 
 执行工具的用法在 `$E/executors/<名字>/README.md`（项目自己的在 `.qa-agent/executors/<名字>/`），按 `config.yaml` 的 `executors` 和用例的 `platform` 选。
+App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<device>`，没有再看 `app`。iOS 用 agent-device：`python3 $E/scripts/device.py open / begin / end / close` 开会话和每步取证，中间的操作直接用 agent-device 命令，见 `$E/executors/agent-device/README.md`；App 里的网页（WebView）也这样测，请求证据的限制见同一文件。
 Web 用例由 AI 执行时，用 `$E/executors/ego/evidence.mjs` 核对身份（`whoami(page, 邮箱, env.identity)`）、每步留证据（截图、请求和返回、页面状态含表单字段的值）、判断「没发请求」，不要自己再写一份；用法在文件开头。它会等这一步的请求都返回、页面停下来再取证；`state.settle.settled` 为 false 的证据不全，加大 `settleMs` 重取这一步，不拿它判对错。运行编号用 `python3 $E/scripts/qa.py run-id` 领。
 
 0. **造数和清理**：运行开始先跑 `python3 $E/scripts/data.py sweep`，清掉以前运行没删掉的测试数据。每条用例有 `setup` 的先跑 `data.py setup <用例> --run <id> --test <编号>`，按它打印的编号和名字执行；结束跑 `data.py teardown <用例> --run <id>`，前面的步骤失败了也要跑。AI 自己的 ego 脚本里也可以直接用 `$E/executors/ego/data.mjs` 的 `load()`（用法在文件开头）。界面上填的名字用「<前缀> <运行编号> …」（前缀是 `env.data.prefix`，运行编号带个人标识，如 `20261130-01-xt`：测试账号是大家共用的，清理时靠它只删自己造的）。
    用例有 `mock`（只测前端、接口用假数据）的，执行前跑 `python3 $E/scripts/mock.py rules <用例> --out runs/<id>/<编号>-mock.json`，在 ego 脚本里用 `$E/executors/ego/mock.mjs` 开拦截，结束时 `stop()`；这类用例只判前端，见 `docs/tests.md`「只测前端：接口用假数据」。
-1. **先回放**：要测的用例有录制（`.qa-agent/replays/` 下同名 json）就先跑 `python3 $E/scripts/replay.py <录制或目录>`。结论是 `pass`、`known-bug` 的不用再跑。
+1. **先回放**：要测的用例有录制（`.qa-agent/replays/` 下同名 json；App 的录制还有同名 `.ad`）就先跑 `python3 $E/scripts/replay.py <录制或目录>`。结论是 `pass`、`known-bug` 的不用再跑。
 2. **AI 只接手其余的**，按 `docs/replays.md` 的「谁接手」处理：
    - `miss`：从这一步开始由 AI 执行。页面确实改了，就改这一步的录制，并在运行记录里提出 `procedure` 记录（`supersedes` 被推翻的旧记录）。
    - `fail`：AI 按用例从失败那一步执行一遍，核对是真退化还是录制写错；真退化记 bug，录制写错就改录制。
@@ -71,7 +73,7 @@ Web 用例由 AI 执行时，用 `$E/executors/ego/evidence.mjs` 核对身份（
    - 失败的步骤按这一步的字段判：写了 `bug` 的算已知问题；只有 `conflict` 没有 `bug` 的写进「待拍板」；只有「现状」依据的写「行为变了」，先确认是不是有意改的。
    - 「没有发某个请求」的证据：网络记录要在操作前就开着，操作后再调一次不改数据的查询接口当对照；记录里有对照请求、没有那个保存请求，才算没发。只有一个空的网络记录判不了，不能算通过。
    - 同一个检查修了 3 轮（改用例、改录制或重测）还过不去就停下，把三轮各试了什么写进「待拍板」交给用户，不要继续试。
-4. **录制**：AI 执行并核对通过的用例，按 `docs/replays.md` 写录制；检查从核对通过的证据里提炼成确定条件，环境里会变的值用快照引用，不写死，不用 `sleep`。写完先跑 `cases.py lint <录制>`，再跑 `replay.py <录制> --verify`，连跑两遍全过才算定型。
+4. **录制**：AI 执行并核对通过的用例，按 `docs/replays.md` 写录制（App 用例用 `device.py promote` 从执行记录生成）；检查从核对通过的证据里提炼成确定条件，环境里会变的值用快照引用，不写死，不用 `sleep`。写完先跑 `cases.py lint <录制>`，再跑 `replay.py <录制> --verify`，连跑两遍全过才算定型。
 5. **不能改弱**：为了让用例或录制通过而删预期、加 known-bug、把依据降成现状、放宽检查的，`cases.py lint` 会报错。先把改动和原因给用户看，用户同意后才写 `weaken_note`。
 
 ## 收尾

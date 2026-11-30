@@ -2,6 +2,18 @@
 
 每一版写清：改了什么、要不要升级项目格式（要的话在项目里跑 `init.py --upgrade`）。
 
+## 0.3.0（2026-11-30）
+
+- iOS App 和 App 里的网页（WebView）用 [agent-device](https://github.com/callstack/agent-device) 执行（`executors/agent-device/README.md`）：
+  - `scripts/device.py`：`check`（doctor.py 也调）、`open`（开会话、收 App 日志、录 `.ad`，取证命令不录）、`begin` / `end`（每步等界面停下再取证：截图、无障碍树、state.json、这一步的请求和日志）、`close`。
+  - App 录制：JSON + 同名 `.ad`，`# qa-step` 标出每一步，`device.py promote` 从 AI 执行的记录生成；`replay.py` 一起跑，结论和网页一样（fail / miss / known-bug / fixed? …）；`cases.py lint` 检查 `.ad`、比上次提交少了检查要写 `weaken_note`。
+  - App 用例的 `device` 要写，执行工具按 `executors` 的 `app_<device>`，没有再看 `app`；lint 会查。
+  - 取证：`open` 存第一屏（`t1-s0`，核对账号用）；`network.json` 一个请求一条（方法、地址、状态码、原始日志行）；日志太长时保留带网址的行；界面文字去掉滚动条等噪声，空输入框记 `""`。
+  - `promote` 把每一步的预期和录到的检查并排打出来，只按名字等的 `wait 'label="…"'` 改成 `wait text`（按选择器等会核对录制时的元素身份，换个页面再回来常对不上）。
+  - `cases.py lint` 对 App 录制提醒：预期里引号中的文字没进检查、预期说到请求（回放核对不了）。
+  - WebView 里网页发的请求拿不到（实测：请求到了服务端，App 日志里没有），改数据的结果用查询接口核对，「没发请求」判不了。
+- 项目格式不变（只加了可选的 `agent_device`），不用升级。
+
 ## 0.2.0（2026-11-30）
 
 - 定范围（`docs/scope.md`、`scripts/scope.py`）：测什么先客观列出来，画成范围图给人确认，测完画结果图。

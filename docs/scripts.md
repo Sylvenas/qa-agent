@@ -6,6 +6,7 @@
 | `cases.py` | 可用 | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`），用法见 `docs/tests.md` |
 | `knowledge.py` | 可用 | 知识库的选取、按运行结果沉淀、人工确认、过期检测，用法见 `docs/knowledge.md` |
 | `replay.py` | 可用 | 按录制回放，结果写进 `runs/<id>/run.json`（`mode: replay`），用法见 `docs/replays.md` |
+| `device.py` | 可用 | App 用例用 agent-device 执行时：检查设备（`check`）、开会话（`open`）、每步取证（`begin` / `end`）、关会话（`close`）、存成录制（`promote`），用法见 `executors/agent-device/README.md` |
 | `report.py` | 可用 | 从 `run.json` 生成给人看的 `runs/<id>/报告.md`；AI 要写进 run.json 的字段见 `docs/report-template.md` |
 
 `cases.py`、`knowledge.py`、`replay.py` 需要 PyYAML（`python3 -m pip install pyyaml`）。

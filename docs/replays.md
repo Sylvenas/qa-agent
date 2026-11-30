@@ -95,6 +95,48 @@ python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/payment-settings
 
 结果写进 `runs/<run-id>/run.json`（`mode: replay`）和 `timing.md`，每一步的截图、请求也在同一个目录。
 
+## App 的录制（agent-device）
+
+iOS 等设备上的用例，操作和检查用 agent-device 自己的脚本（`.ad`）存，JSON 只记它对应哪条用例、哪几步：
+
+```text
+replays/app/<功能>/01-xxx.json
+replays/app/<功能>/01-xxx.ad
+```
+
+```json
+{
+  "case": "tests/app/settings-web/01-xxx.yaml",
+  "case_hash": "replay.py --hash 生成",
+  "recorded_from": "run 20261130-03-xt（AI 执行，核对通过）",
+  "role": "tester",
+  "driver": "agent-device",
+  "script": "01-xxx.ad",
+  "steps": [{ "id": "s1" }, { "id": "s2" }],
+  "known_bug": { "step": "s2", "record": "app/…/bug-xxx.md", "detail_contains": "…" }
+}
+```
+
+```sh
+context platform=ios
+# qa-step s1
+open ${APP} --relaunch
+press 'label="Open Web Page"'
+wait 'label="Save Project"' 5000
+# qa-step s2
+fill 'label="Project Name"' "AI-QA ${RUN} demo"
+press 'label="Save Project"'
+wait text "Saved: AI-QA ${RUN} demo" 5000
+close
+```
+
+- 用 `device.py promote --run <id> --test t1 --to replays/app/<功能>/<用例文件名>` 从 AI 执行时录下的 `runs/<id>/t1.ad` 生成：每一步开头标好 `# qa-step <步骤编号>`，打开 App 写成 `open ${APP}`，填进界面的运行编号换成 `${RUN}`（回放时 `replay.py` 传入这两个值）。`# agent-device:target-v1` 那几行是 agent-device 记的目标特征，留着，回放找不到目标时靠它给建议。
+- 每一步都要有检查：优先 `wait text "…"`，也可以 `is …`、`get …`、`find …`，从核对通过的证据里提炼。只等时间的 `wait 1000` 不许用。
+- 预期里引号中的文字（看得见的结果）没进这一步的检查、预期说到请求的，`cases.py lint` 提醒：前者在 `.ad` 补检查；后者回放核对不了，回放通过只说明看得见的部分没退化，请求要等 AI 执行时核对。
+- 回放结论和网页一样：失败在 `wait` / `is` / `get` / `find` 行是 `fail`；`press`、`fill` 这类操作找不到目标是 `miss`；别的是 `error`。失败那一步留下结束时的截图和无障碍树，agent-device 的原始结果在 `<编号>.replay.json`。一条十几秒。
+- 会造数据的 App 用例，清理照样跑 `data.py teardown`；回放还不自动跑它。
+- `cases.py lint` 查 `.ad` 存在、每一步都有 `# qa-step`、有检查、没有只等时间的 `wait`、预期里的文字有没有进检查，和上次提交比少了检查要写 `weaken_note`。
+
 ## 录制什么时候算定型
 
 新录制或改过的录制，先过 `python3 ~/.claude/skills/qa-agent/scripts/cases.py lint <录制>`，再用 `--verify` 连跑两遍都 `pass` 才算定型，中间不能改任何东西。没定型的不要交给别人用。

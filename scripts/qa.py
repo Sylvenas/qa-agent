@@ -28,7 +28,7 @@ def main() -> None:
             "engine": str(qa_common.ENGINE),
             "project": str(qa),
             "format": cfg.get("format"),
-            "web": cfg["env"]["web"].rstrip("/"),
+            "web": ((cfg.get("env") or {}).get("web") or "").rstrip("/"),
             "identity": cfg.get("identity"),
             "defaultRole": (cfg.get("defaults") or {}).get("role"),
             "user": qa_common.user_tag(qa),
