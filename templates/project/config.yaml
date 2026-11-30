@@ -34,6 +34,8 @@ executors:
 # agent-device 的设备和被测 App（有 iOS 用例时才写）
 #agent_device:
 #  ios: {{ device: "iPhone 16", app: com.example.app }}   # 模拟器名或 UDID；bundle id
+#  proxy:                    # 可选：App 的请求走 mitmproxy（App 里网页的请求证据、App 用例的 mock；只支持模拟器）
+#    hosts: [api.example.com]   # 被测接口和网页的域名（含子域名），只有它们走代理
 
 defaults:
   role: {role}            # knowledge/accounts.local.md 里的角色 key

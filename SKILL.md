@@ -5,7 +5,7 @@ description: 测试智能体：在测试环境端到端测 web 功能和 iOS App
 
 # qa-agent
 
-> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，iOS App（含 WebView）用 agent-device；接口的执行工具还没接入。缺的部分如实告诉用户。
+> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，iOS App（含 WebView）用 agent-device，App 里网页的请求证据和 mock 走 mitmproxy 代理（只支持模拟器）；接口的执行工具还没接入。缺的部分如实告诉用户。
 
 两层：
 - **引擎**（本 skill 的目录，加载时显示的 Base directory；装在 `~/.claude/skills/qa-agent`）：方法、脚本、执行工具、文档、新项目模板。下面写 `$E` 指它，写命令时用 `~/.claude/skills/qa-agent`（允许列表按这个写）；那个路径不存在时用实际目录。
@@ -58,11 +58,11 @@ description: 测试智能体：在测试环境端到端测 web 功能和 iOS App
 ## 执行
 
 执行工具的用法在 `$E/executors/<名字>/README.md`（项目自己的在 `.qa-agent/executors/<名字>/`），按 `config.yaml` 的 `executors` 和用例的 `platform` 选。
-App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<device>`，没有再看 `app`。iOS 用 agent-device：`python3 $E/scripts/device.py open / begin / end / close` 开会话和每步取证，中间的操作直接用 agent-device 命令，见 `$E/executors/agent-device/README.md`；App 里的网页（WebView）也这样测，请求证据的限制见同一文件。
+App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<device>`，没有再看 `app`。iOS 用 agent-device：`python3 $E/scripts/device.py open / begin / end / close` 开会话和每步取证，中间的操作直接用 agent-device 命令，见 `$E/executors/agent-device/README.md`。App 里的网页（WebView）也走这条路线，不拿 ego 测：请求证据和 mock 靠 mitmproxy 代理（项目配 `agent_device.proxy`，`device.py` 自动起停），回放用 agent-device，见同一文件。
 Web 用例由 AI 执行时，用 `$E/executors/ego/evidence.mjs` 核对身份（`whoami(page, 邮箱, env.identity)`）、每步留证据（截图、请求和返回、页面状态含表单字段的值）、判断「没发请求」，不要自己再写一份；用法在文件开头。它会等这一步的请求都返回、页面停下来再取证；`state.settle.settled` 为 false 的证据不全，加大 `settleMs` 重取这一步，不拿它判对错。运行编号用 `python3 $E/scripts/qa.py run-id` 领。
 
 0. **造数和清理**：运行开始先跑 `python3 $E/scripts/data.py sweep`，清掉以前运行没删掉的测试数据。每条用例有 `setup` 的先跑 `data.py setup <用例> --run <id> --test <编号>`，按它打印的编号和名字执行；结束跑 `data.py teardown <用例> --run <id>`，前面的步骤失败了也要跑。AI 自己的 ego 脚本里也可以直接用 `$E/executors/ego/data.mjs` 的 `load()`（用法在文件开头）。界面上填的名字用「<前缀> <运行编号> …」（前缀是 `env.data.prefix`，运行编号带个人标识，如 `20261130-01-xt`：测试账号是大家共用的，清理时靠它只删自己造的）。
-   用例有 `mock`（只测前端、接口用假数据）的，执行前跑 `python3 $E/scripts/mock.py rules <用例> --out runs/<id>/<编号>-mock.json`，在 ego 脚本里用 `$E/executors/ego/mock.mjs` 开拦截，结束时 `stop()`；这类用例只判前端，见 `docs/tests.md`「只测前端：接口用假数据」。
+   用例有 `mock`（只测前端、接口用假数据）的：Web 用例执行前跑 `python3 $E/scripts/mock.py rules <用例> --out runs/<id>/<编号>-mock.json`，在 ego 脚本里用 `$E/executors/ego/mock.mjs` 开拦截，结束时 `stop()`；App 用例不用手动做，`device.py open` 起代理时就换上，`close` 时停。这类用例只判前端，见 `docs/tests.md`「只测前端：接口用假数据」。
 1. **先回放**：要测的用例有录制（`.qa-agent/replays/` 下同名 json；App 的录制还有同名 `.ad`）就先跑 `python3 $E/scripts/replay.py <录制或目录>`。结论是 `pass`、`known-bug` 的不用再跑。
 2. **AI 只接手其余的**，按 `docs/replays.md` 的「谁接手」处理：
    - `miss`：从这一步开始由 AI 执行。页面确实改了，就改这一步的录制，并在运行记录里提出 `procedure` 记录（`supersedes` 被推翻的旧记录）。

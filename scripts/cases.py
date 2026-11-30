@@ -397,7 +397,8 @@ def lint_data(rep, file: str, d: dict, steps: list) -> None:
 
 
 def lint_mock(rep, file: str, d: dict, case_dir: Path) -> None:
-    """mock：只测前端时换成假数据的接口（scripts/mock.py rules → executors/ego/mock.mjs）。"""
+    """mock：只测前端时换成假数据的接口。规则都由 scripts/mock.py rules_of 生成，执行路线按平台分开：
+    Web 用例 → executors/ego/mock.mjs（浏览器里拦截）；App 用例 → scripts/proxy.py（mitmproxy 代理，AI 执行和回放都生效）。"""
     mocks = d.get("mock")
     if mocks is None:
         return
@@ -629,6 +630,11 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
             rep.add(file, "错误", "", f"config.yaml 的 executors 里没有 app_{dev} 或 app：不知道用哪个执行工具")
         elif (execs.get(f"app_{dev}") or execs.get("app")) == "agent-device" and dev not in (config().get("agent_device") or {}):
             rep.add(file, "错误", "", f"用 agent-device，但 config.yaml 的 agent_device 里没有 {dev}（device、app）")
+        if d.get("mock") is not None:
+            if (execs.get(f"app_{dev}") or execs.get("app")) != "agent-device":
+                rep.add(file, "错误", "", "App 用例的 mock 只有 agent-device 这条执行路线支持（走 mitmproxy 代理）")
+            elif not (((config().get("agent_device") or {}).get("proxy") or {}).get("hosts")):
+                rep.add(file, "错误", "", "App 用例的 mock 走 mitmproxy 代理：config.yaml 的 agent_device.proxy.hosts 写上被测接口和网页的域名")
 
     fmap = feature_map(case.platform, case.target) if case.target else None
     covered_required: set[str] = set()

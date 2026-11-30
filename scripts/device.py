@@ -3,10 +3,11 @@
 
   python3 ~/.claude/skills/qa-agent/scripts/device.py check                     agent-device、设备、被测 App 是否就绪（doctor.py 也会调）
   python3 ~/.claude/skills/qa-agent/scripts/device.py open <用例> --run <id> --test t1 [--keep-state]
-        为这条用例开一个会话：启动 App（默认先结束旧进程，--keep-state 保留）、有 link 就打开、开始收 App 日志、录下操作（.ad）
+        为这条用例开一个会话：配了 agent_device.proxy 的先起代理（用例的 mock 在这里生效，见 scripts/proxy.py），
+        再启动 App（默认先结束旧进程，--keep-state 保留）、有 link 就打开、开始收 App 日志、录下操作（.ad）
   python3 ~/.claude/skills/qa-agent/scripts/device.py begin s3 --run <id> --test t1   每一步操作前
   python3 ~/.claude/skills/qa-agent/scripts/device.py end s3 --run <id> --test t1     每一步操作后：等界面停下来，再取证
-  python3 ~/.claude/skills/qa-agent/scripts/device.py close --run <id> --test t1      用例结束（失败了也要跑）：关会话，写出这次录的 .ad
+  python3 ~/.claude/skills/qa-agent/scripts/device.py close --run <id> --test t1      用例结束（失败了也要跑）：关会话、停代理，写出这次录的 .ad
   python3 ~/.claude/skills/qa-agent/scripts/device.py promote --run <id> --test t1 --to replays/app/<功能>/<用例文件名>
         核对通过后存成录制（JSON + .ad），每一步开头标好 # qa-step
 
@@ -17,11 +18,15 @@ end 留下的文件（runs/<id>/ 下，和 Web 的取证同名同义）：
   t1-s3.png            截图
   t1-s3.ui.txt         界面的无障碍树（WebView 里的网页内容也在里面）
   t1-s3.state.json     等待结果（settle）、前台 App、系统弹窗、看得见的文字、输入框和它的值、按钮
-  t1-s3.network.json   这一步的请求，一个请求一条：url、method、status、log（对应的原始日志行）；
-                       只有 App 日志里有的才在，WebView 里网页的请求不在（见 executors/agent-device/README.md）
+  t1-s3.network.json   这一步的请求，一个请求一条，source 说明来源：
+                       proxy —— 走代理的（WebView 里网页的请求在这里）：url、method、status、postData、body，假数据的带 mocked；
+                       app-log —— App 日志里解析出的：url、method、status、log（对应的原始日志行）。
+                       没配代理时只有 app-log，WebView 的请求不在（见 executors/agent-device/README.md）
   t1-s3.log            这一步的 App 日志（begin 到 end 之间；太长时只留头尾和带网址的行，完整日志的路径在 state.json 的 log_file）
-open 另外留下第一屏 t1-s0.png、t1-s0.ui.txt（核对账号、当第一步的操作前）。
-t1.device.json 记会话信息和每一步的 begin / end；recorded_before 是这一步开始前已经录进 .ad 的命令条数，promote 靠它标 # qa-step。
+open 另外留下第一屏 t1-s0.png、t1-s0.ui.txt（核对账号、当第一步的操作前），走代理时还有 t1-s0.network.json（启动时的请求）。
+走代理时 runs/<id>/ 下还有 t1-proxy.ndjson（整条用例经过代理的请求）、t1-proxy-rules.json（假数据规则）、t1-proxy.log（mitmdump 的输出）。
+t1.device.json 记会话信息和每一步的 begin / end；recorded_before 是这一步开始前这次会话已经录进 .ad 的命令条数（open 算第 1 条），
+promote 靠它标 # qa-step。同名会话的事件文件会接着上次写，所以 open 时记下 recorded_at_open，按它扣掉以前的。
 """
 from __future__ import annotations
 
@@ -36,6 +41,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import proxy  # noqa: E402
 import qa_common  # noqa: E402
 
 try:
@@ -74,7 +80,7 @@ def ad_cmd(cfg: dict) -> list[str]:
 
 
 def platforms(cfg: dict) -> dict[str, dict]:
-    return {k: v for k, v in ad_conf(cfg).items() if k != "command" and isinstance(v, dict)}
+    return {k: v for k, v in ad_conf(cfg).items() if k not in ("command", "proxy") and isinstance(v, dict)}
 
 
 def call(cfg: dict, args: list[str], session: str | None = None, timeout: int = 120) -> tuple[bool, dict, str]:
@@ -119,8 +125,55 @@ def load_case(qa: Path, cfg: dict, path: str) -> dict:
     app = target.get("app") or conf.get("app")
     if not app or not conf.get("device"):
         raise DeviceError(f"config.yaml 的 agent_device.{dev} 要有 device 和 app")
-    return {"file": str(p.relative_to(qa)) if p.is_relative_to(qa) else str(p), "platform": dev,
-            "device": str(conf["device"]), "app": str(app), "link": target.get("link")}
+    return {"file": str(p.relative_to(qa)) if p.is_relative_to(qa) else str(p), "path": str(p), "platform": dev,
+            "device": str(conf["device"]), "app": str(app), "link": target.get("link"), "mock": bool(case.get("mock"))}
+
+
+# ---------- 代理（WebView 请求的证据和 mock，见 scripts/proxy.py） ----------
+
+def proxy_plan(cfg: dict, info: dict) -> tuple[bool, str | None]:
+    """这条用例要不要走代理。返回 (走不走, 不走的原因)；有 mock 却走不了时抛 DeviceError。"""
+    if not proxy.conf(cfg):
+        if info["mock"]:
+            raise DeviceError("用例写了 mock，但 config.yaml 的 agent_device.proxy 没写 hosts（被测接口和网页的域名）")
+        return False, None
+    if not proxy.simulator(info["device"]):
+        if info["mock"]:
+            raise DeviceError(f"用例写了 mock，但 {info['device']} 不是模拟器：真机的代理和证书还不支持")
+        return False, f"{info['device']} 是真机，不走代理：WebView 的请求没有证据"
+    return True, None
+
+
+def case_rules(info: dict) -> list[dict]:
+    if not info["mock"]:
+        return []
+    import mock  # 读用例的 mock（假数据文件、patch），生成规则
+    return mock.rules_of(Path(info["path"]))
+
+
+def proxy_start(qa: Path, cfg: dict, rd: Path, test: str, info: dict) -> dict:
+    """起代理，返回记进会话状态的那部分；起不来抛 DeviceError。"""
+    try:
+        rules = case_rules(info)
+    except SystemExit as e:  # mock.py 读假数据文件出错时是 sys.exit
+        raise DeviceError(f"用例的 mock 读不了：{e}") from e
+    try:
+        st = proxy.start(qa, cfg, rd, test, info["device"], rules)
+    except proxy.ProxyError as e:
+        raise DeviceError(f"代理没起来：{e}") from e
+    return {"log": Path(st["log"]).name, "rules": rules, "started_ts": st["started_ts"]}
+
+
+def proxy_stop(qa: Path, rd: Path, test: str, px: dict) -> dict:
+    """停代理（只停这条用例起的），返回整条用例的汇总：命中的假数据规则、没用到的、请求没发出去的域名。
+    Mac 的代理设置还原不了时抛 DeviceError（状态留着，proxy.py stop 可以再试）。"""
+    cur = proxy.read_state() or {}
+    if (cur.get("project"), cur.get("run"), cur.get("test")) == (str(qa), rd.name, test):
+        try:
+            proxy.stop()
+        except proxy.ProxyError as e:
+            raise DeviceError(str(e)) from e
+    return proxy.summary(rd / px["log"], px.get("rules") or [])
 
 
 def run_dir(qa: Path, cfg: dict, rid: str) -> Path:
@@ -210,6 +263,33 @@ def summarize(nodes: list[dict]) -> dict:
 
 # ---------- 命令 ----------
 
+def proxy_checks(cfg: dict) -> list[tuple[str, str, str]]:
+    """代理：没配就不查；配了查 mitmproxy、上次有没有没停干净、Mac 的网络和现有的代理设置。"""
+    c = proxy.conf(cfg)
+    lines = []
+    st = proxy.read_state()
+    if st and not proxy.is_ours(st.get("pid")):
+        lines.append(("fail", f"上次的代理没停干净（{st.get('run')}/{st.get('test')}），「{st.get('service')}」的 PAC 可能还开着，"
+                              f"{', '.join(st.get('hosts') or [])} 在这台 Mac 上会连不上", f"{qa_common.cmd('proxy.py')} stop"))
+    elif st:
+        lines.append(("warn", f"代理正在给 {st.get('run')}/{st.get('test')} 用", "等它的用例 close；没人在用了就 proxy.py stop"))
+    if not c:
+        return lines
+    lines.append(("ok", f"mitmproxy {shutil.which('mitmdump')}", "") if shutil.which("mitmdump") else
+                 ("fail", "没装 mitmproxy（agent_device.proxy 要用）", "brew install mitmproxy"))
+    try:
+        svc = proxy.network_service(c)
+    except proxy.ProxyError as e:
+        return lines + [("fail", str(e), "")]
+    cur = proxy.sys_proxy(svc)
+    mine = proxy.ours(cur["pac_url"], c["pac_port"])
+    if (cur["pac_on"] and not mine) or cur["web_on"] or cur["secure_on"]:
+        lines.append(("warn", f"「{svc}」已经设了别的代理，App 用例开代理时会停下", "测之前关掉，或给 agent_device.proxy 写 network_service"))
+    else:
+        lines.append(("ok", f"代理：{', '.join(c['hosts'])} 走 127.0.0.1:{c['port']}（网络「{svc}」，用例 open 时才开）", ""))
+    return lines
+
+
 def cmd_check(qa: Path, cfg: dict) -> int:
     """给 doctor.py 用：每行「ok|warn|fail<TAB>说明<TAB>下一步」。"""
     lines = []
@@ -253,6 +333,7 @@ def cmd_check(qa: Path, cfg: dict) -> int:
             lines.append(("ok", f"装了 {app}", "") if installed else
                          (bad, f"{note} 上没装 {app}" + (f"（{chk.get('summary')}）" if chk and chk.get("status") != "fail" else ""),
                           "测 App 用例前先装测试包"))
+    lines += proxy_checks(cfg)
     for st, msg, nxt in lines:
         print(f"{st}\t{msg}\t{nxt}")
     return 0 if all(s != "fail" for s, _, _ in lines) else 1
@@ -263,18 +344,32 @@ def cmd_open(qa: Path, cfg: dict, a) -> int:
     rd = run_dir(qa, cfg, a.run)
     s = session_name(a.run, a.test)
     script = rd / f"{a.test}.ad"
+    use_proxy, why_not = proxy_plan(cfg, info)
+    px = None
+    if use_proxy:  # 先起代理再开 App：App 一启动就发的请求也要走代理
+        px = proxy_start(qa, cfg, rd, a.test, info)
+        n = len(px["rules"])
+        print(f"代理已起：{', '.join(proxy.conf(cfg)['hosts'])} 走 mitmproxy" + (f"，{n} 条假数据规则" if n else "，没有假数据（只留请求证据）"))
+        if n and a.keep_state:
+            print("提醒：--keep-state 不重启 App，之前已经连上的请求可能不走代理，假数据不一定生效")
+    elif why_not:
+        print(why_not)
     args = ["open", info["app"]] + ([info["link"]] if info["link"] else []) + \
            ["--platform", info["platform"], *device_args(info["device"]), "--save-script", str(script), "--force"]
     if not a.keep_state:
         args.append("--relaunch")
     ok, data, raw = call(cfg, args, session=s, timeout=a.timeout)
     if not ok:
+        if px:
+            proxy_stop(qa, rd, a.test, px)
         print(f"打开失败：{data.get('message') or data}")
         if data.get("hint"):
             print(f"提示：{data['hint']}")
         return 1
     call(cfg, ["logs", "clear", "--restart"], session=s, timeout=60)
-    st = {"session": s, "case": info["file"], **info, "opened": now(), "script": script.name, "steps": {}}
+    # 同名会话（同一运行里重跑同一个测试编号）的事件文件会接着上次写：记下现在的条数（含刚录的 open），begin 时减掉
+    st = {"session": s, "case": info["file"], **info, "opened": now(), "opened_ts": time.time(),
+          "script": script.name, "steps": {}, "proxy": px, "recorded_at_open": recorded_count(cfg, s)}
     save_state(rd, a.test, st)
     prefix = " ".join(ad_cmd(cfg))
     print(f"会话 {s} 已打开：{info['app']} @ {info['device']}")
@@ -284,7 +379,15 @@ def cmd_open(qa: Path, cfg: dict, a) -> int:
     call(cfg, ["screenshot", str(rd / f"{a.test}-s0.png"), "--no-record"], session=s, timeout=60)
     full = subprocess.run(ad_cmd(cfg) + ["snapshot", "--no-record", "--session", s], capture_output=True, text=True, timeout=120)
     (rd / f"{a.test}-s0.ui.txt").write_text(full.stdout, encoding="utf-8")
-    st["steps"]["s0"] = {"end": now(), "evidence": [f"{a.test}-s0.png", f"{a.test}-s0.ui.txt"], "note": "open 后的第一屏"}
+    s0 = {"end": now(), "end_ts": time.time(), "evidence": [f"{a.test}-s0.png", f"{a.test}-s0.ui.txt"], "note": "open 后的第一屏"}
+    if px:  # 启动时就发的请求（deep link 直接打开 WebView 的页面加载）
+        reqs, tls = proxy.records(rd / px["log"], px["started_ts"], s0["end_ts"])
+        (rd / f"{a.test}-s0.network.json").write_text(json.dumps(reqs, ensure_ascii=False, indent=2), encoding="utf-8")
+        s0["evidence"].append(f"{a.test}-s0.network.json")
+        blocked = proxy.tls_blocked(reqs, tls)
+        if blocked:
+            print(f"{'、'.join(blocked)}：{proxy.TLS_HINT}")
+    st["steps"]["s0"] = s0
     save_state(rd, a.test, st)
     p = subprocess.run(ad_cmd(cfg) + ["snapshot", "-i", "--no-record", "--session", s], capture_output=True, text=True, timeout=120)
     print(f"第一屏：{a.test}-s0.png、{a.test}-s0.ui.txt（核对账号用）")
@@ -306,8 +409,10 @@ def cmd_begin(qa: Path, cfg: dict, a) -> int:
     st = load_state(rd, a.test)
     mark = f"qa:{a.test}:{a.step}"
     call(cfg, ["logs", "mark", mark], session=st["session"], timeout=30)
-    st["steps"][a.step] = {"begin": now(), "begin_ts": time.time(), "mark": mark,
-                           "recorded_before": recorded_count(cfg, st["session"])}
+    count, base = recorded_count(cfg, st["session"]), st.get("recorded_at_open")
+    # 这次会话录进 .ad 的条数：open 那条算第 1 条
+    before = count - base + 1 if count is not None and base else count
+    st["steps"][a.step] = {"begin": now(), "begin_ts": time.time(), "mark": mark, "recorded_before": before}
     save_state(rd, a.test, st)
     print(f"{a.step} 开始")
     return 0
@@ -400,28 +505,45 @@ def cmd_end(qa: Path, cfg: dict, a) -> int:
     entries = (net.get("entries") or []) if ok_net else []
     # 只留 begin 的标记之后的；行号对不上（日志被轮转）时整份留下并注明
     entries = [e for e in entries if not mark_line or not isinstance(e.get("line"), int) or e["line"] > mark_line]
-    entries = merge_requests(entries)
-    (rd / f"{base}.network.json").write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+    entries = [{**e, "source": "app-log"} for e in merge_requests(entries)]
+    end_ts = time.time()
+    px, tls, via_proxy = st.get("proxy"), [], []
+    if px:  # 代理记下的请求（WebView 的也在）：这一步 begin 到现在
+        t_begin = step.get("begin_ts") or max([x.get("end_ts") or 0 for x in st["steps"].values()] + [st.get("opened_ts") or 0])
+        via_proxy, tls = proxy.records(rd / px["log"], t_begin, end_ts)
+    network = entries + via_proxy
+    (rd / f"{base}.network.json").write_text(json.dumps(network, ensure_ascii=False, indent=2), encoding="utf-8")
     evidence.append(f"{base}.network.json")
     (rd / f"{base}.log").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     evidence.append(f"{base}.log")
+    net_state = {"requests": len(network), "app_log": len(entries), "since_mark": bool(mark_line)}
+    if px:
+        net_state.update({"proxy": len(via_proxy), "mocked": sum(1 for r in via_proxy if r.get("mocked")),
+                          "source": "App 日志（source: app-log）+ 代理（source: proxy，WebView 的请求在这里）"})
+        blocked = proxy.tls_blocked(via_proxy, tls)
+        if blocked:
+            net_state["tls_failed"] = blocked
+    else:
+        net_state["source"] = "App 日志（没走代理：WebView 里网页的请求不在里面）"
     state = {"settle": settle, "begin": step.get("begin"), "end": now(),
              "app": {k: app.get(k) for k in ("appBundleId", "state")} if ok_app else None,
              "alert": {k: alert.get(k) for k in ("status", "message", "alert")} if ok_alert else None,
              **summary,
-             "network": {"requests": len(entries), "source": "App 日志（WebView 里网页的请求不在里面）",
-                         "since_mark": bool(mark_line)},
+             "network": net_state,
              "log_file": log_file(cfg, s), "log_from_line": mark_line}
     (rd / f"{base}.state.json").write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     evidence.insert(2, f"{base}.state.json")
-    step.update({"end": state["end"], "evidence": evidence, "settled": settle["settled"]})
+    step.update({"end": state["end"], "end_ts": end_ts, "evidence": evidence, "settled": settle["settled"]})
     st["steps"][a.step] = step
     save_state(rd, a.test, st)
     print(json.dumps({"step": a.step, "settled": settle["settled"], "evidence": evidence,
                       "fields": summary.get("fields"), "webview": summary.get("webview"),
-                      "network": len(entries), "alert": state["alert"]}, ensure_ascii=False))
+                      "network": {k: v for k, v in net_state.items() if k in ("requests", "proxy", "mocked", "tls_failed")},
+                      "alert": state["alert"]}, ensure_ascii=False))
     if not settle["settled"]:
         print(f"界面没停下来（{settle.get('reason')}）：证据可能不全，加大 --settle-ms 重取这一步，不拿它判对错")
+    if net_state.get("tls_failed"):
+        print(f"{'、'.join(net_state['tls_failed'])}：{proxy.TLS_HINT}")
     return 0
 
 
@@ -432,9 +554,13 @@ def cmd_close(qa: Path, cfg: dict, a) -> int:
     call(cfg, ["logs", "stop"], session=s, timeout=30)
     ok, data, _ = call(cfg, ["close"], session=s, timeout=120)
     st["closed"] = now()
+    if st.get("proxy"):
+        st["proxy"]["summary"] = proxy_stop(qa, rd, a.test, st["proxy"])
     save_state(rd, a.test, st)
     script = rd / st["script"]
     print(f"会话 {s} 已关闭" + ("" if ok else f"（{data.get('message')}）"))
+    if st.get("proxy"):
+        print("代理已停，Mac 的代理设置已还原。" + " ".join(proxy.explain(st["proxy"]["summary"])))
     if script.exists():
         print(f"这次的操作录在 {script.relative_to(qa)}。核对通过后存成录制：")
         print(f"  python3 {qa_common.SKILL_HOME}/scripts/device.py promote --run {a.run} --test {a.test} --to replays/app/<功能>/<用例文件名>")
@@ -608,9 +734,19 @@ def replay_case(qa: Path, cfg: dict, rec: dict, rec_path: Path, rd: Path, run_id
     marks = ad_marks(text)
     ids = [s.get("id") for s in rec.get("steps") or [] if isinstance(s, dict)]
     s = session_name(run_id, test_id)
+    # 代理在回放进程之外：回放前按用例现在的 mock 起好，回放完停掉
+    px = None
+    try:
+        if proxy_plan(cfg, info)[0]:
+            px = proxy_start(qa, cfg, rd, test_id, info)
+    except DeviceError as e:
+        return {"verdict": "env", "detail": str(e), "steps": [], "cleanup": []}
     args = ["replay", str(script), "--platform", info["platform"], *device_args(info["device"]),
             "--timeout", str(timeout * 1000), "-e", f"RUN={run_id}", "-e", f"APP={info['app']}"]
-    ok, data, raw = call(cfg, args, session=s, timeout=timeout + 60)
+    try:
+        ok, data, raw = call(cfg, args, session=s, timeout=timeout + 60)
+    finally:
+        px_sum = proxy_stop(qa, rd, test_id, px) if px else None
     # replay 在自己的临时后台进程里跑，结束后会话就没了；另开一个会话（不重启 App）留下结束时的画面
     after = s + "-end"
     shot, ui = f"{test_id}-end.png", f"{test_id}-end.ui.txt"
@@ -621,11 +757,17 @@ def replay_case(qa: Path, cfg: dict, rec: dict, rec_path: Path, rd: Path, run_id
         if p.returncode == 0 and p.stdout.strip():
             (rd / ui).write_text(p.stdout, encoding="utf-8")
         call(cfg, ["close"], session=after, timeout=120)
-    (rd / f"{test_id}.replay.json").write_text(json.dumps({"ok": ok, "result": data}, ensure_ascii=False, indent=2), encoding="utf-8")
-    evidence = [e for e in (shot, ui) if (rd / e).exists()]
+    (rd / f"{test_id}.replay.json").write_text(json.dumps({"ok": ok, "result": data, "proxy": px_sum}, ensure_ascii=False, indent=2), encoding="utf-8")
+    evidence = [e for e in (shot, ui) + ((px["log"],) if px else ()) if (rd / e).exists()]
+    notes = "；".join(proxy.explain(px_sum)) if px_sum else ""
     if ok:
-        return {"verdict": "pass", "detail": None, "cleanup": [],
+        unused = (px_sum or {}).get("unused")
+        return {"verdict": "pass", "cleanup": [],
+                "detail": f"没用到的假数据规则：{'、'.join(unused)}（这次可能打的是真接口）" if unused else None,
                 "steps": [{"id": i, "verdict": "pass", **({"evidence": evidence} if i == ids[-1] else {})} for i in ids]}
+    if px_sum and px_sum.get("tls_failed"):  # 有域名一次成功的请求都没有：请求没发出去，不判产品
+        return {"verdict": "env", "detail": notes, "cleanup": [],
+                "steps": [{"id": i, "verdict": "untested"} for i in ids], "unverified": len(ids)}
     line = fail_line(data)
     cmd_line = dict(ad_lines(text)).get(line, "") if line else ""
     cmd = cmd_line.split()[0] if cmd_line else ""
@@ -638,7 +780,7 @@ def replay_case(qa: Path, cfg: dict, rec: dict, rec_path: Path, rd: Path, run_id
     else:
         verdict = "error"
     msg = data.get("message") or data.get("code") or "回放失败"
-    detail = f"第 {line} 行 `{cmd_line}`：{msg}" if line else str(msg)
+    detail = (f"第 {line} 行 `{cmd_line}`：{msg}" if line else str(msg)) + (f"（{notes}）" if notes else "")
     steps, seen = [], False
     for i in ids:
         if i == sid:
@@ -677,7 +819,10 @@ def main() -> None:
     fn = {"check": lambda: cmd_check(qa, cfg), "open": lambda: cmd_open(qa, cfg, a), "begin": lambda: cmd_begin(qa, cfg, a),
           "end": lambda: cmd_end(qa, cfg, a), "close": lambda: cmd_close(qa, cfg, a),
           "promote": lambda: cmd_promote(qa, cfg, a)}[a.cmd]
-    sys.exit(fn())
+    try:
+        sys.exit(fn())
+    except DeviceError as e:
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":

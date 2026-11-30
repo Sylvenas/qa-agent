@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """只测前端时用的假数据：从真实运行的证据里存返回、按用例生成拦截规则、检查假数据和真实接口还对不对得上。
-拦截本身在引擎的 executors/ego/mock.mjs。在项目目录里跑（往上找 .qa-agent/）。
+拦截本身按路线分开：Web 用例在引擎的 executors/ego/mock.mjs（用 rules 生成的规则）；
+App 用例由 scripts/proxy.py 的 mitmproxy 代理换（device.py open 时自动用 rules_of 生成，不用手动跑 rules）。
+在项目目录里跑（往上找 .qa-agent/）。
 
   python3 ~/.claude/skills/qa-agent/scripts/mock.py save <runs/<id>/<步骤>.network.json> <接口地址片段> <tests/<平台>/<功能>/mocks/<名字>.json>
-      从真实运行的证据里取这个接口的返回（第一条成功的），存成假数据，记下来源和日期
+      从真实运行的证据里取这个接口的返回（第一条成功的），存成假数据，记下来源和日期（App 用例用走代理的证据）
   python3 ~/.claude/skills/qa-agent/scripts/mock.py rules <用例.yaml> --out <runs/<id>/<编号>-mock.json>
       按用例的 mock 生成拦截规则（读假数据文件、套上 patch），交给 mock.mjs 的 start()
   python3 ~/.claude/skills/qa-agent/scripts/mock.py check [<假数据文件或目录>]

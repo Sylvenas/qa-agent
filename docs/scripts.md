@@ -7,6 +7,7 @@
 | `knowledge.py` | 可用 | 知识库的选取、按运行结果沉淀、人工确认、过期检测，用法见 `docs/knowledge.md` |
 | `replay.py` | 可用 | 按录制回放，结果写进 `runs/<id>/run.json`（`mode: replay`），用法见 `docs/replays.md` |
 | `device.py` | 可用 | App 用例用 agent-device 执行时：检查设备（`check`）、开会话（`open`）、每步取证（`begin` / `end`）、关会话（`close`）、存成录制（`promote`），用法见 `executors/agent-device/README.md` |
+| `proxy.py` | 可用 | App 用例的请求代理（mitmproxy）：只代理 `agent_device.proxy.hosts`，留 WebView 请求的证据、换 App 用例的假数据。`device.py open` / `close` 和回放自动起停；手动只用 `status`（在不在跑、Mac 的代理设置）和 `stop`（中途崩了时还原） |
 | `report.py` | 可用 | 从 `run.json` 生成给人看的 `runs/<id>/报告.md`；AI 要写进 run.json 的字段见 `docs/report-template.md` |
 
 `cases.py`、`knowledge.py`、`replay.py` 需要 PyYAML（`python3 -m pip install pyyaml`）。

@@ -3,7 +3,8 @@
 
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/<功能>            # 跑一个目录下全部录制
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/<功能>/03-xxx.json --verify
-  python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/app/<功能>            # App 录制（driver: agent-device）一样跑
+  python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/app/<功能>            # App 录制（driver: agent-device）一样跑；
+                                                                                    # 用例有 mock 的，每条回放前起代理、回放完停（scripts/proxy.py）
 
 结果写进 runs/<run-id>/run.json（mode: replay，格式同 AI 执行），每跑完一条就更新一次，并打印汇总。
 每条录制的结论：
@@ -50,13 +51,21 @@ def show(path: Path) -> str:
 
 
 def case_hash(path: Path) -> str:
-    """用例里影响执行的内容（platform、target、role、每步的 do / expect）的指纹。
+    """用例里影响执行的内容（platform、target、role、每步的 do / expect、mock 和它的假数据文件）的指纹。
     covers、basis、checklist、conflict 这类标注改了不算，录制不作废。"""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     core = {k: data.get(k) for k in ("platform", "target", "role")}
     core["steps"] = [{"do": s.get("do"), "expect": s.get("expect")} if isinstance(s, dict) else s
                      for s in data.get("steps") or []]
-    blob = json.dumps(core, ensure_ascii=False, sort_keys=True)
+    if data.get("mock") is not None:  # 假数据变了，页面显示的就变了，录制作废；没有 mock 的用例指纹不变
+        mocks = []
+        for m in data["mock"] if isinstance(data["mock"], list) else [data["mock"]]:
+            if isinstance(m, dict) and m.get("file"):
+                f = Path(m["file"]) if Path(m["file"]).is_absolute() else path.parent / m["file"]
+                m = {**m, "file_sha": hashlib.sha256(f.read_bytes()).hexdigest()[:16] if f.exists() else None}
+            mocks.append(m)
+        core["mock"] = mocks
+    blob = json.dumps(core, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 

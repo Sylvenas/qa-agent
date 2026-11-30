@@ -2,6 +2,20 @@
 
 每一版写清：改了什么、要不要升级项目格式（要的话在项目里跑 `init.py --upgrade`）。
 
+## 0.4.0（2026-11-30）
+
+- App 里的网页（WebView）的请求证据和 mock：走 mitmproxy 代理，和浏览器里的 Web 测试是两条路线，不混用（`executors/agent-device/README.md`）。
+  - 项目配 `agent_device.proxy.hosts`（被测接口和网页的域名），`device.py open` 先起代理再开 App，`close` 停代理、还原 Mac 的代理设置。只代理这些域名（PAC），其余流量直连；mitmproxy 的根证书自动装进模拟器。只支持 iOS 模拟器。
+  - 证据：每个请求的方法、地址、状态码、请求体、返回按步骤写进 `network.json`（`source: proxy`；App 日志里的是 `source: app-log`），启动时的请求在 `t1-s0.network.json`。
+  - mock：App 用例的 `mock` 写法和 Web 用例一样，由代理直接回假数据，不连真服务器；跨域响应头和 OPTIONS 预检自动补。`close` 打印每条规则命中几次、没用到的规则。
+  - 回放：`replay.py` 每条 App 录制前起代理、按用例现在的 `mock` 换假数据，回放完停。`case_hash` 算进 `mock` 和假数据文件（没有 `mock` 的用例指纹不变）。设备不信任代理证书时判 `env`。
+  - Mac 上 Chrome 系浏览器（ego）的连接原样放行（按 User-Agent 里的 `Chrome/`），不解密、不换假数据，同时在跑的 Web 测试不受影响。
+  - 某个域名 TLS 握手失败、一次成功的请求都没有，才算「请求没发出去」（多半是证书不被信任），回放判 `env`；有过成功请求的偶尔握手中断不算。
+  - `scripts/proxy.py`：`status`、`stop`（中途崩了时还原）；`device.py check` / `doctor.py` 查 mitmproxy、上次的代理有没有停干净、Mac 上是不是已经有别的代理。
+  - `cases.py lint`：App 用例写了 `mock` 要用 agent-device 执行、配了 `agent_device.proxy.hosts`。
+- 修：同一运行里重跑同一个测试编号时，agent-device 的事件文件接着上次写，`promote` 标的 `# qa-step` 错位；现在按 `open` 时的条数扣掉。
+- 项目格式不变（只加了可选的 `agent_device.proxy`），不用升级。
+
 ## 0.3.0（2026-11-30）
 
 - iOS App 和 App 里的网页（WebView）用 [agent-device](https://github.com/callstack/agent-device) 执行（`executors/agent-device/README.md`）：

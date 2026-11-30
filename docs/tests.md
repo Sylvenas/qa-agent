@@ -70,11 +70,18 @@ steps:
 
 页面的某个状态用真实数据很难造出来时（空列表、报错、超长名字、几千行、别的权限、接口很慢），用 `mock` 把接口返回换成假数据，不用造数也不用清理。
 
-- 假数据从真实返回录，不手写：`python3 ~/.claude/skills/qa-agent/scripts/mock.py save runs/<id>/<步骤>.network.json <接口片段> tests/<平台>/<功能>/mocks/<名字>.json`，要改的字段写在用例的 `patch` 里。
-- 执行前 `mock.py rules <用例> --out runs/<id>/<编号>-mock.json` 生成规则，在 ego 脚本里用 `executors/ego/mock.mjs` 开拦截（用法在文件开头）。被换掉的请求在 `network.json` 里带 `mocked`。
+- 假数据从真实返回录，不手写：`python3 ~/.claude/skills/qa-agent/scripts/mock.py save runs/<id>/<步骤>.network.json <接口片段> tests/<平台>/<功能>/mocks/<名字>.json`，要改的字段写在用例的 `patch` 里。从同一条路线的真实运行里录：Web 用例从 ego 的证据录，App 用例从走代理的证据录。
 - 用了假数据的用例只判前端：页面怎么显示、前端怎么校验、发了什么请求。后端的规则、保存后的结果、副作用不在这类用例里判，这类问题也不从这类用例里报。
 - 接口改了，假数据会过期：`mock.py check` 拿之后真实运行里同一接口的返回比字段，少了的、类型变了的要重新录。所以每个用假数据的接口，至少要有一条真实用例也会调到它。
-- 主流程（建、存、删）仍用真实后端，假数据只补页面状态。回放（`replays/`）还不支持假数据。
+- 主流程（建、存、删）仍用真实后端，假数据只补页面状态。
+- 被换掉的请求在 `network.json` 里带 `mocked`（用的哪条规则）。
+
+`mock` 的写法两条路线一样，执行各走各的，不混用：
+
+| | Web 用例（浏览器） | App 用例（App 和 App 里的网页 / WebView） |
+| --- | --- | --- |
+| 谁换假数据 | ego 里拦截：执行前 `mock.py rules <用例> --out runs/<id>/<编号>-mock.json` 生成规则，在 ego 脚本里用 `executors/ego/mock.mjs` 开拦截（用法在文件开头） | mitmproxy 代理：`device.py open` 按用例的 `mock` 自动起，`close` 停，不用手动生成规则。要先在 `config.yaml` 配 `agent_device.proxy.hosts`，只支持 iOS 模拟器，见 `executors/agent-device/README.md` |
+| 回放 | 还不支持假数据 | 支持：`replay.py` 每条录制前按用例现在的 `mock` 起代理、回放完停；改了 `mock` 或它的假数据文件，录制作废（`stale`） |
 
 ## 写入前检查（cases.py lint）
 
@@ -90,7 +97,7 @@ steps:
 | 格式 | 必填字段、`covers` 和 `checklist` 编号存在、`basis` 的取值；known-bug 要有 `bug`、记录存在，且每条都对应到某一步的 `bug`；录制里不能有 `sleep` |
 | 造数和清理 | `setup` 的类型 `data.py` 能造、参数齐、`as` 不重复；`teardown` 的类型 `data.py` 能删；步骤里引用的 `{{名字.id}}` 在 `setup` 里有 |
 | 字段和需求 | 步骤的 `items` 在本功能的字段地图里；`req` 在某份需求清单里，且 `basis` 有 需求；`req` 指的条目不是「要测」时提醒 |
-| 假数据 | `mock` 每条有 `url`、有 `file`（文件存在、是 JSON）或 `body`；`patch` 是 {字段路径: 值}；手写的 `body` 给提醒 |
+| 假数据 | `mock` 每条有 `url`、有 `file`（文件存在、是 JSON）或 `body`；`patch` 是 {字段路径: 值}；手写的 `body` 给提醒；App 用例的 `mock` 要用 agent-device 执行、配了 `agent_device.proxy.hosts` |
 
 阈值是 2026-11-30 拿现有 15 条用例校准的：不同用例之间文字相似度最高 0.37。
 
