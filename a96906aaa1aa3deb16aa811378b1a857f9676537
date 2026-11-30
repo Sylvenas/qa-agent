@@ -1,0 +1,118 @@
+scripts/replay.py
+  aa4c67e1328a5089 6,176,213-220,235-243
+README.md
+  aa4c67e1328a5089 18,70-71,81
+docs/tests.md
+  aa4c67e1328a5089 11
+VERSION
+  aa4c67e1328a5089 1
+docs/replays.md
+  aa4c67e1328a5089 98-139
+scripts/cases.py
+  aa4c67e1328a5089 603-605,623-631,884-886,938-990
+templates/project/config.yaml
+  aa4c67e1328a5089 24-27,32-36
+scripts/qa.py
+  aa4c67e1328a5089 31
+scripts/doctor.py
+  aa4c67e1328a5089 115-125,158-159,184-185
+scripts/device.py
+  aa4c67e1328a5089 1-684
+SKILL.md
+  aa4c67e1328a5089 3,8,31,61,66,76
+docs/scripts.md
+  aa4c67e1328a5089 9
+executors/agent-device/README.md
+  aa4c67e1328a5089 1,3,5-81
+CHANGELOG.md
+  aa4c67e1328a5089 5-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "a96906aaa1aa3deb16aa811378b1a857f9676537",
+  "prompts": {
+    "aa4c67e1328a5089": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0125f05d-9ad8-4620-98b1-92f5b5f03cec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 1035,
+      "total_deletions": 113,
+      "accepted_lines": 945,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "scripts/device.py": {
+          "additions": 752,
+          "deletions": 68,
+          "accepted_lines": 684
+        },
+        "executors/agent-device/README.md": {
+          "additions": 91,
+          "deletions": 15,
+          "accepted_lines": 79
+        },
+        "scripts/cases.py": {
+          "additions": 71,
+          "accepted_lines": 71
+        },
+        "docs/replays.md": {
+          "additions": 47,
+          "deletions": 5,
+          "accepted_lines": 42
+        },
+        "docs/scripts.md": {
+          "additions": 2,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "CHANGELOG.md": {
+          "additions": 15,
+          "deletions": 3,
+          "accepted_lines": 12
+        },
+        "README.md": {
+          "additions": 4,
+          "deletions": 3,
+          "accepted_lines": 4
+        },
+        "scripts/qa.py": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "docs/tests.md": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "scripts/replay.py": {
+          "additions": 19,
+          "deletions": 10,
+          "accepted_lines": 19
+        },
+        "SKILL.md": {
+          "additions": 7,
+          "deletions": 5,
+          "accepted_lines": 6
+        },
+        "scripts/doctor.py": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "templates/project/config.yaml": {
+          "additions": 9,
+          "accepted_lines": 9
+        }
+      }
+    }
+  }
+}
