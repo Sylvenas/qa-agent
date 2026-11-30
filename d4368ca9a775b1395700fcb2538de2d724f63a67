@@ -1,0 +1,125 @@
+executors/agent-device/proxy_addon.py
+  1304b288d05b1c79 1-185
+executors/agent-device/README.md
+  1304b288d05b1c79 3,5,12,21-25,34,43-44,49,57,66-69,73,75-85,87,89-95,97,99,103
+SKILL.md
+  1304b288d05b1c79 8,61,65
+scripts/cases.py
+  1304b288d05b1c79 400-401,633-637
+scripts/mock.py
+  1304b288d05b1c79 3-5,8
+scripts/replay.py
+  1304b288d05b1c79 6-7,54,60-68
+README.md
+  1304b288d05b1c79 18,52,75,82
+templates/project/config.yaml
+  1304b288d05b1c79 37-38
+docs/tests.md
+  1304b288d05b1c79 73,76-84,100
+CHANGELOG.md
+  1304b288d05b1c79 5-18
+scripts/device.py
+  1304b288d05b1c79 6-7,10,21-24,26-29,44,83,128-176,266-292,336,347-356,363-364,370-372,382-390,412-415,508-515,519-527,532,536,541-542,545-546,557-558,562-563,737-743,746-749,760-762,764-766,768-770,783,822-825
+docs/scripts.md
+  1304b288d05b1c79 10
+VERSION
+  1304b288d05b1c79 1
+docs/replays.md
+  1304b288d05b1c79 138
+scripts/proxy.py
+  1304b288d05b1c79 1-380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "d4368ca9a775b1395700fcb2538de2d724f63a67",
+  "prompts": {
+    "1304b288d05b1c79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "03874f59-a3ec-4045-831e-b5d6580eb0bc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 901,
+      "total_deletions": 126,
+      "accepted_lines": 836,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "scripts/mock.py": {
+          "additions": 4,
+          "deletions": 2,
+          "accepted_lines": 4
+        },
+        "executors/agent-device/README.md": {
+          "additions": 46,
+          "deletions": 24,
+          "accepted_lines": 41
+        },
+        "docs/scripts.md": {
+          "additions": 1,
+          "accepted_lines": 1
+        },
+        "templates/project/config.yaml": {
+          "additions": 2,
+          "accepted_lines": 2
+        },
+        "docs/tests.md": {
+          "additions": 11,
+          "deletions": 4,
+          "accepted_lines": 11
+        },
+        "scripts/device.py": {
+          "additions": 185,
+          "deletions": 40,
+          "accepted_lines": 170
+        },
+        "scripts/proxy.py": {
+          "additions": 421,
+          "deletions": 41,
+          "accepted_lines": 380
+        },
+        "SKILL.md": {
+          "additions": 3,
+          "deletions": 3,
+          "accepted_lines": 3
+        },
+        "scripts/cases.py": {
+          "additions": 7,
+          "deletions": 1,
+          "accepted_lines": 7
+        },
+        "executors/agent-device/proxy_addon.py": {
+          "additions": 188,
+          "deletions": 3,
+          "accepted_lines": 185
+        },
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "scripts/replay.py": {
+          "additions": 12,
+          "deletions": 3,
+          "accepted_lines": 12
+        },
+        "README.md": {
+          "additions": 4,
+          "deletions": 3,
+          "accepted_lines": 4
+        },
+        "CHANGELOG.md": {
+          "additions": 15,
+          "deletions": 1,
+          "accepted_lines": 14
+        },
+        "docs/replays.md": {
+          "additions": 1,
+          "accepted_lines": 1
+        }
+      }
+    }
+  }
+}
