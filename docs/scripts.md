@@ -2,6 +2,7 @@
 
 | 脚本 | 状态 | 做什么 |
 | --- | --- | --- |
+| `scope.py` | 可用 | 定范围：检查字段地图和需求清单、对账（`check`），画范围图、结果图（`draw`），用法见 `docs/scope.md` |
 | `cases.py` | 可用 | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`），用法见 `docs/tests.md` |
 | `knowledge.py` | 可用 | 知识库的选取、按运行结果沉淀、人工确认、过期检测，用法见 `docs/knowledge.md` |
 | `replay.py` | 可用 | 按录制回放，结果写进 `runs/<id>/run.json`（`mode: replay`），用法见 `docs/replays.md` |

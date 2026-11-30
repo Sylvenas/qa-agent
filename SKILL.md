@@ -1,18 +1,18 @@
 ---
 name: qa-agent
-description: 测试智能体：在测试环境端到端测 web 功能，写用例并做写入前检查、按用例执行留证据、另起 agent 核对、出测试报告、录制回放、造数和清理、只测前端时用接口假数据，并维护项目的 QA 知识库。当用户说「帮我测一下这个需求」「AI 测试 / 自测 / 端到端测试」「提测前跑一遍」「修完复测」「按 case 测」「重放上次的用例」「出测试报告」「e2e test this PR」，或给了 Jira、PR 加一句要测，或提到 qa-agent、.qa-agent 时使用；项目里还没有 .qa-agent/ 的，先用它的 init 建。替代已废弃的 feature-test、ego-case-replay、web-e2e-verification。不用于：生产环境、单元测试、只在 localhost 上看一眼。
+description: 测试智能体：在测试环境端到端测 web 功能，先列字段地图、需求清单画范围图给人确认，写用例并做写入前检查、按用例执行留证据、另起 agent 核对、出测试报告和结果图、录制回放、造数和清理、只测前端时用接口假数据，并维护项目的 QA 知识库。当用户说「帮我测一下这个需求」「AI 测试 / 自测 / 端到端测试」「提测前跑一遍」「修完复测」「按 case 测」「重放上次的用例」「出测试报告」「这个需求要测哪些」「范围图」「e2e test this PR」，或给了 Jira、PR、PRD、Slack 讨论加一句要测，或提到 qa-agent、.qa-agent 时使用；项目里还没有 .qa-agent/ 的，先用它的 init 建。替代已废弃的 feature-test、ego-case-replay、web-e2e-verification。不用于：生产环境、单元测试、只在 localhost 上看一眼。
 ---
 
 # qa-agent
 
-> 现状（2026-11-30）：用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 只有 ego 一个执行工具，App、接口的执行工具还没接入。缺的部分如实告诉用户。
+> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 只有 ego 一个执行工具，App、接口的执行工具还没接入。缺的部分如实告诉用户。
 
 两层：
 - **引擎**（本 skill 的目录，加载时显示的 Base directory；装在 `~/.claude/skills/qa-agent`）：方法、脚本、执行工具、文档、新项目模板。下面写 `$E` 指它，写命令时用 `~/.claude/skills/qa-agent`（允许列表按这个写）；那个路径不存在时用实际目录。
 - **项目**（被测项目里的 `.qa-agent/`）：配置、知识库、用例、录制、造数接口、运行记录。下面写 `.qa-agent/` 指它。
 
 脚本都在项目目录里跑，从当前目录往上找 `.qa-agent/config.yaml`：`python3 $E/scripts/<脚本>.py …`。
-格式说明在 `$E/docs/`：用例和功能地图 `tests.md`，知识库 `knowledge.md`，录制 `replays.md`，`run.json` `scripts.md`，报告 `report-template.md`。一次运行的完整步骤见 `$E/README.md`「一次运行怎么走」。
+格式说明在 `$E/docs/`：定范围（字段地图、需求清单、范围图）`scope.md`，用例和功能地图 `tests.md`，知识库 `knowledge.md`，录制 `replays.md`，`run.json` `scripts.md`，报告 `report-template.md`。一次运行的完整步骤见 `$E/README.md`「一次运行怎么走」。
 
 ## 第一次在项目里用
 
@@ -36,16 +36,23 @@ description: 测试智能体：在测试环境端到端测 web 功能，写用�
 3. 跑 `python3 $E/scripts/qa.py env`，记下它打印的 JSON（引擎和项目路径、测试环境地址、登录核对 `identity`、个人标识 `user`、造数配置），写 ego 脚本时要用。
 4. 跑 `python3 $E/scripts/knowledge.py select --platform <平台> --page <被测页面路径>`。它输出的规则整个运行期间都要遵守，和用例冲突时以规则为准；已生效的记录可以当依据，候选和待复核的只当线索。
 
-## 选用例、写用例
+## 定范围、写用例
 
-按 `$E/docs/tests.md`「写用例的顺序」：
+先定范围，按 `$E/docs/scope.md`「一次怎么走」：
+
+- 已有功能的回归：清单是功能的字段地图（页面 + 代码列出页面上有什么）。
+- 新需求（给了 PRD、Jira、Slack 讨论，或用户在对话里讲了要做什么）：清单是需求清单（每条带原话和出处，和代码改动对账），再加上被改到的功能的字段地图。
+- `scope.py check` 没有错误后，`scope.py draw <功能> [--req …] --run <id>` 出范围图交给用户。有蓝色实心的格子（要你判断）就在消息里逐条问、等答复；没有就说一声，接着写用例。
+- 只复测一个已知问题、只重放录制时，可以不画范围图。
+
+再按 `$E/docs/tests.md`「写用例的顺序」写用例：
 
 1. 有代码改动（PR、分支）时，先跑 `python3 $E/scripts/cases.py scope --diff <仓库>=<范围>`，按它列出的流程挑用例；没有用例的流程才补写。仓库是 `config.yaml` 的 `code` 里的名字。
-2. 补写前看功能地图和 `cases.py coverage <功能>`：按流程的必测清单写，测不了的在功能地图「不测」里写原因。功能还没有功能地图的，先按用户能做的事写一份；新功能先在 `config.yaml` 的 `targets` 里加一项。
+2. 补写前看范围图里要补用例的项、功能地图和 `cases.py coverage <功能>`：按流程的必测清单写，测不了的在功能地图「不测」里写原因。功能还没有功能地图的，先按用户能做的事写一份；新功能先在 `config.yaml` 的 `targets` 里加一项。
 3. 写新 `expect` 前先只读看一遍页面（打开、展开、看默认值，不保存），文案和默认值以代码里找得到的为准，找不到的标 `现状`。细则见 `docs/tests.md`「写用例的顺序」第 2 步。
-4. 每个 `expect` 标 `basis`。需求、通用规则和代码不一样时，预期按需求或通用写，代码的做法写进 `conflict`，不要照着代码改预期。
+4. 每个 `expect` 标 `basis`；测到字段地图的项写 `items`，验证需求条目的写 `req`（`basis` 要有 需求）。需求、通用规则和代码不一样时，预期按需求或通用写，代码的做法写进 `conflict`，不要照着代码改预期。
 5. 用例会造数据的写 `teardown`（类型要是项目造数接口能删的，删不掉的 lint 会报错：先停下问用户）；页面状态用真实数据造不出来、只测前端的写 `mock`。
-6. 写完跑 `python3 $E/scripts/cases.py lint tests/<平台>/<功能>`，给了需求文件就加 `--from <需求文件>`。有错误先改，不能执行。
+6. 写完跑 `python3 $E/scripts/cases.py lint tests/<平台>/<功能>`，给了需求就加 `--from tests/需求/<名字>.yaml`（需求清单里要测条目的原话）。有错误先改，不能执行。
 
 ## 执行
 
@@ -69,6 +76,7 @@ Web 用例由 AI 执行时，用 `$E/executors/ego/evidence.mjs` 核对身份（
 
 ## 收尾
 
+- 画结果图：写好 `run.json` 后跑 `python3 $E/scripts/scope.py draw <功能> [--req …] --run <id> --result`（这次画过范围图的都要画），再生成报告，报告开头会链到两张图。
 - 写报告：按 `$E/docs/report-template.md` 把结论、问题、没测完的、待拍板、阶段用时、知识变化写进 `run.json`，跑 `python3 $E/scripts/report.py <run 编号>` 生成 `报告.md`，把它交给用户。
 - 自己造的测试数据按项目的 `knowledge/policies/global.md` 清理：每条用例都跑过 `data.py teardown`；报告的「测试数据」一行由 `runs/<id>/data.json` 自动生成，有没删掉的会列出来。改过的设置改回原值，并在结果里说明。
 - 沉淀知识（不要手改 `.qa-agent/knowledge/memory/` 下的文件）：

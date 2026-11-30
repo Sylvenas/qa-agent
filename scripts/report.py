@@ -158,6 +158,8 @@ def render(run_dir: Path) -> tuple[str, list[str]]:
               f"> 用例 {len(tests)} 条：{tally}{expects}。"
               f"问题 P0 {sev['P0']} / P1 {sev['P1']} / P2 {sev['P2']}，待拍板 {len(decisions)} 件。"
               f"执行方式：{'回放（不调模型）' if mode == 'replay' else 'AI 执行'}；总用时 {total}。", ""]
+    if (run_dir / "结果图.html").exists():  # scope.py draw --result 画的
+        lines[-1:-1] = ["> 范围和结果：[结果图.html](结果图.html)" + ("、[范围图.html](范围图.html)" if (run_dir / "范围图.html").exists() else "")]
 
     # 环境
     ids = sorted({t.get("identity") for t in tests if t.get("identity")})

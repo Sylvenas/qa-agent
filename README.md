@@ -47,12 +47,12 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 ## 一次运行怎么走
 
 1. 在项目目录里：`doctor.py` 没有 ❌；读 `.qa-agent/README.md`、`config.yaml`、`knowledge/accounts.local.md`、`knowledge/data.local.md`；`qa.py env` 拿配置；`knowledge.py select --platform <平台> --page <页面>`，把它输出的规则和记录带进整个运行。
-2. `data.py sweep` 清掉以前运行没删掉的测试数据。选用例：有代码改动时用 `cases.py scope` 按功能地图挑；缺的用例按 `docs/tests.md`「写用例的顺序」补写，`cases.py lint` 没有错误才执行。按 `platform` 找执行工具，按 `role` 找账号。
+2. `data.py sweep` 清掉以前运行没删掉的测试数据。定范围：按 `docs/scope.md` 列字段地图（回归）或需求清单（新需求），`scope.py draw` 出范围图给人确认。选用例：有代码改动时用 `cases.py scope` 按功能地图挑；缺的用例按 `docs/tests.md`「写用例的顺序」补写，`cases.py lint` 没有错误才执行。按 `platform` 找执行工具，按 `role` 找账号。
 3. 有录制的先回放：`replay.py replays/<平台>/<功能>`，不调模型。只有没有录制、或回放结论不是 `pass` / `known-bug` 的用例，才由 AI 按步骤执行（怎么接手见 `docs/replays.md`）。
 4. 用例有 `setup` 的先用 `data.py setup` 造好数据，有 `mock` 的先 `mock.py rules` 生成拦截规则；每一步用 `executors/ego/evidence.mjs` 留证据，写进 `runs/<run-id>/`；用例结束跑 `data.py teardown`，失败了也要跑。
 5. 另起一个 agent，只看证据核对每一步的 `expect`，每条都要给「通过」或「不通过」；给不出确定结论的，是用例没写好，改写后重测。
 6. 失败分类：真 bug / 用例问题 / 环境或数据问题 / 工具不稳定。看失败那一步：写了 `bug` 的算已知问题；只有 `conflict` 没有 `bug` 的进「待拍板」；只有「现状」依据的报「行为变了」。
-7. 写 `run.json`，再用 `report.py` 生成给人看的 `报告.md`（写法见 `docs/report-template.md`；回放会自动生成）。
+7. 写 `run.json`，`scope.py draw --result` 出结果图，再用 `report.py` 生成给人看的 `报告.md`（写法见 `docs/report-template.md`；回放会自动生成）。
 8. 沉淀知识：在 `run.json` 里写清用到的记录是成立还是被推翻、学到了什么新知识，跑 `knowledge.py apply <run 编号>`，把变化清单交给用户审。
 9. AI 执行并核对通过的用例，录制成 `replays/` 下的 json，用 `replay.py --verify` 连跑两遍全过才算定型。
 
@@ -64,6 +64,7 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | `doctor.py` | 自检：引擎、工具、当前项目缺什么；`--login` 用 ego 核对每个角色的登录态 |
 | `init.py` | 新项目建 `.qa-agent/`；`--upgrade` 升级格式；`--check` 看版本 |
 | `qa.py` | `env` 打印给 ego 脚本用的配置；`run-id` 领运行编号 |
+| `scope.py` | 定范围：检查字段地图和需求清单、和代码改动对账（`check`），画范围图和结果图（`draw`） |
 | `cases.py` | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`） |
 | `knowledge.py` | 知识库的选取、按运行结果沉淀、人工确认、过期检测 |
 | `replay.py` | 按录制回放 |

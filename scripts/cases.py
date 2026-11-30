@@ -34,6 +34,8 @@ CHECKLISTS = TESTS / "checklists"
 REPLAYS = QA / "replays"
 MEMORY = QA / "knowledge" / "memory"
 MAP_NAME = "功能地图.md"
+FIELD_MAP = "字段地图.yaml"   # 页面上有什么，见 docs/scope.md；不是用例
+REQ_DIR = TESTS / "需求"       # 需求清单，见 docs/scope.md；不是用例
 
 BASIS = ("需求", "通用", "代码", "现状")
 STRONG_BASIS = {"需求", "通用"}  # 和代码、现状冲突时，预期按这两种写
@@ -305,6 +307,43 @@ class Case:
         return as_list(self.data.get("tags"))
 
 
+@functools.lru_cache(maxsize=None)
+def field_ids(platform: str, target: str) -> frozenset[str] | None:
+    """字段地图里所有项的 id；没有字段地图时是 None。"""
+    path = TESTS / platform / target / FIELD_MAP
+    if not path.exists():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError:
+        return frozenset()
+    out: set[str] = set()
+
+    def walk(items):
+        for it in items if isinstance(items, list) else []:
+            if isinstance(it, dict):
+                if it.get("id"):
+                    out.add(str(it["id"]))
+                walk(it.get("items"))
+    walk(data.get("items") if isinstance(data, dict) else None)
+    return frozenset(out)
+
+
+@functools.lru_cache(maxsize=None)
+def req_status() -> dict[str, str]:
+    """需求清单（tests/需求/）里每条的编号 → status。"""
+    out: dict[str, str] = {}
+    for p in sorted(REQ_DIR.glob("*.y*ml")) if REQ_DIR.exists() else []:
+        try:
+            data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError:
+            continue
+        for it in (data.get("items") or []) if isinstance(data, dict) else []:
+            if isinstance(it, dict) and it.get("id"):
+                out[str(it["id"])] = str(it.get("status") or "")
+    return out
+
+
 # scripts/data.py 能造和删的数据类型，以及造每类要的参数：项目 config.yaml 的 data.kinds（和 data.adapter 对得上）
 def data_kinds() -> dict:
     return qa_common.data_conf(config())["kinds"]
@@ -413,8 +452,13 @@ def text_of(v) -> str:
     return str(v)
 
 
+def not_a_case(p: Path) -> bool:
+    p = p.resolve()
+    return CHECKLISTS in p.parents or REQ_DIR in p.parents or p.name == FIELD_MAP
+
+
 def all_case_files() -> list[Path]:
-    return sorted(p for p in TESTS.rglob("*.yaml") if CHECKLISTS not in p.parents)
+    return sorted(p for p in TESTS.rglob("*.yaml") if not not_a_case(p))
 
 
 def load_case(path: Path) -> tuple[Case | None, str | None]:
@@ -638,6 +682,25 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
                 rep.add(file, "错误", sid, f"checklist 里的 {c} 在 tests/checklists/ 里找不到")
             elif covered_required and c not in covered_required:
                 rep.add(file, "提醒", sid, f"{c} 不在 covers 那几个流程的必测清单里")
+        refs = as_list(step.get("items"))
+        if refs:
+            ids = field_ids(case.platform, case.target)
+            if ids is None:
+                rep.add(file, "错误", sid, f"写了 items，但没有字段地图 tests/{case.platform}/{case.target}/{FIELD_MAP}")
+            else:
+                for fid in refs:
+                    if str(fid) not in ids:
+                        rep.add(file, "错误", sid, f"items 里的 {fid} 不在字段地图里")
+        for rid in as_list(step.get("req")):
+            st = req_status().get(str(rid))
+            if st is None:
+                rep.add(file, "错误", sid, f"req 里的 {rid} 不在任何需求清单（tests/需求/）里")
+            elif st != "要测":
+                rep.add(file, "提醒", sid, f"{rid} 的状态是「{st}」，还不能按它写预期")
+        if step.get("req") and "需求" not in basis:
+            rep.add(file, "错误", sid, "写了 req（验证哪条需求），basis 要有 需求")
+        if (refs or step.get("req")) and not expect:
+            rep.add(file, "错误", sid, "写了 items / req 却没有 expect：测到某项要有能核对的结果")
         boundary = bool(BOUNDARY_RE.search(do))
         if not expect:
             if step.get("basis") or step.get("conflict"):
@@ -957,7 +1020,17 @@ def check_stated(req_files: list[Path], cases: list[Case], run: Path | None, rep
         if not f.exists():
             rep.add(show(f), "错误", "", "需求文件不存在")
             continue
-        missing = [v for v in stated_values(f.read_text(encoding="utf-8"))
+        text = f.read_text(encoding="utf-8")
+        if f.suffix in (".yaml", ".yml"):  # 需求清单：只看要测条目的原话
+            try:
+                data = yaml.safe_load(text) or {}
+            except yaml.YAMLError as e:
+                rep.add(show(f), "错误", "", f"YAML 解析失败：{e}")
+                continue
+            if isinstance(data, dict) and isinstance(data.get("items"), list):
+                text = "\n".join(text_of(it.get("quote")) for it in data["items"]
+                                 if isinstance(it, dict) and it.get("status") == "要测")
+        missing = [v for v in stated_values(text)
                    if not value_in(v, expects, expects_n) and not value_in(v, accounted, norm_num(accounted))]
         if missing:
             rep.add(show(f), "错误", "", f"需求里的 {len(missing)} 个值没进任何 expect：「" + "」「".join(missing)
@@ -1138,7 +1211,7 @@ def resolve(raw: str) -> Path:
 
 def looks_like_case(p: Path) -> bool:
     if TESTS in p.resolve().parents:
-        return CHECKLISTS not in p.resolve().parents
+        return not not_a_case(p)
     try:
         data = yaml.safe_load(p.read_text(encoding="utf-8"))
     except (yaml.YAMLError, OSError, UnicodeDecodeError):
