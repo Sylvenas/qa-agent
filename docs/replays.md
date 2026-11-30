@@ -1,0 +1,102 @@
+# replays：录制与回放
+
+用例被 AI 执行、核对通过后，把每一步「做了什么、怎么判断对」存成一份录制。之后先用录制回放：不调模型，几秒到几十秒一条；
+只有回放不过的，才交给 AI。思路参考 agent-qa 的动作缓存，按我们的页面改过：认元素靠可见文字而不是可访问性角色，
+回放时用确定的检查代替模型核对。
+
+## 文件
+
+`replays/<平台>/<功能>/<用例文件名>.json`，和 `tests/<平台>/<功能>/<用例文件名>.yaml` 一一对应。
+
+```json
+{
+  "case": "tests/web/payment-settings/03-deposit-save.yaml",
+  "case_hash": "用例里 do / expect / 角色的指纹；这些一改，录制作废",
+  "recorded_from": "run 20261129-01（AI 执行，核对通过）",
+  "url": "/admin/payment",
+  "role": "settings-user",
+  "known_bug": { "step": "s4", "record": "web/admin-payment/bug-xxx.md" },
+  "snapshots": [ { "name": "payment", "method": "POST", "url": "/api/settings/payment/query", "body": {} } ],
+  "steps": [
+    { "id": "s2", "do": "这一步在干什么（给人看）", "actions": [ … ], "checks": [ … ] }
+  ],
+  "cleanup": [ { "restore": { "snapshot": "payment", "path": "data.result.0", "url": "/api/settings/payment/save", "ignore": ["update_time"] } } ]
+}
+```
+
+- `case_hash` 生成：`python3 ~/.claude/skills/qa-agent/scripts/replay.py --hash tests/<平台>/<功能>/<用例>.yaml`。只算 platform、target、role 和每步的 `do` / `expect`，改 `covers`、`basis`、`checklist` 这类标注不会让录制作废。
+- `known_bug`：只给带 `known-bug` 标签的用例写，`step` 是核对已知问题的那一步；`detail_contains` 写预期失败信息里的一段，对不上就仍判 `fail`（防止同一步里别的检查失败被当成已知 bug）。
+- `snapshots`：开始前调接口存一份原始数据（存进 run 目录），检查和清理都可以引用它，写法 `名字:路径`，如 `payment:data.result.0.deposit`。路径按接口原样返回的结构写（通常有一层 `data`）。同一条录制在一次运行里只取一次，重跑和 `--verify` 第二轮都用第一次的，不会把改了一半的数据当成原始数据。
+- `cleanup`：目前只支持 `restore`，不管成功失败都会执行：先比对当前数据和快照，不一样才把快照原样写回。快照里没有要还原的路径时，这条录制不跑（`env`）。回放进程超时被结束时，`replay.py` 会单独补做还原，并关掉留下的 TaskSpace。
+
+## 找元素（target）
+
+只按用户看得见的东西找，必须恰好找到 1 个，否则这一步判 `miss`。不写 UI 库的类名。
+
+| 写法 | 找的是 |
+| --- | --- |
+| `{ "text": "Update" }` | 可见文字完全等于它的元素；`"exact": false` 改为包含 |
+| `{ "label": "Deposit is required" }` | 这段文字旁边唯一的输入框；`"kind": "checkbox"` / `"combobox"` 找勾选框、下拉 |
+| `{ "placeholder": "eg. due upon job completion" }` | placeholder 等于它的输入框 |
+| `{ "input": "number" }` | 某种类型的输入框（没有 label 和 placeholder 时用，配合 `within`、`nth`） |
+| `"role": "button"` | 把找到的文字换成它所在的按钮（也有 `link`、`checkbox`、`option`、`tab`） |
+| `"within": "Update Payment Settings"` | 只在这段文字（通常是弹窗标题）所在的区域里找；有两层弹窗时靠它区分 |
+| `"nth": 0` | 多个里按页面顺序取第几个（从 0 开始），只给一行里的分子、分母这类没有别的区分办法的用，**必须同时写 `within`** |
+| `"css": "…"` | 最后手段，尽量不用 |
+
+## 动作（actions）
+
+| 动作 | 写法 |
+| --- | --- |
+| 点击 | `{ "click": target }` |
+| 输入（输入后回读，不一致重试一次） | `{ "fill": { "target": target, "value": "12.5" } }` |
+| 勾选到指定状态（已是就不点） | `{ "check": { "target": { "label": "…" }, "value": false } }` |
+| 下拉选一项 | `{ "pick": { "target": { "label": "Ratio", "kind": "combobox" }, "option": "Percentage (eg. 50%)" } }` |
+| 等出现 / 消失 | `{ "wait": { "text": "…" } }`、`{ "wait": { "text": "…", "gone": true } }` |
+| 刷新、跳转、按键 | `{ "reload": {} }`、`{ "goto": "/admin/payment" }`、`{ "press": "Escape" }` |
+
+`fill` 和 `check` 的值也可以来自快照：`"value_snapshot": "payment:data.result.0.deposit.value"`，加 `"negate": true` 取反。
+
+## 检查（checks）
+
+| 检查 | 写法 |
+| --- | --- |
+| 看得到 / 看不到 | `{ "visible": "文字" }`、`{ "visible": { "text": "…", "exact": false, "within": "…" } }`、`{ "gone": "…" }` |
+| 某一行的值 | `{ "row": { "label": "Deposit is required", "value": "No" } }`：去掉 label 后剩下的文字要完全相等（`"contains": true` 改为包含）；label 在页面上必须只出现一次 |
+| 输入框的值、勾选状态 | `{ "value": { "target": …, "equals": "1" } }`、`{ "checked": { "target": …, "equals": true } }` |
+| 这一步发出的请求 | `{ "request": { "url": "add_update", "path": "deposit", "equals": { "value": 12.5, "value_type": "PERCENT" } } }`；`{ "no_request": { "url": "add_update" } }` |
+| 重新调接口 | `{ "api": { "snapshot": "payment", "path": "data.result.0.deposit", "equals_snapshot": "payment:data.result.0.deposit" } }` |
+
+比较方式：`equals`、`equals_snapshot`、`not_equals_snapshot`、`has`（数组里有一项包含这些字段）、`lacks`（数组里没有）。
+期望值可以来自快照并转换成界面上的样子：`value_snapshot` 加 `negate`、`map`（如 `{"true": "Yes", "false": "No"}`）、`format`（如 `"{}%"`）。
+不依赖环境里会变的值时，优先用快照引用，不写死。`request` 默认还要求返回状态 200、业务 `code` 为 0（`"any_status": true` 关掉）。
+录制写错（没有定位方式、没有比较方式、快照路径不存在）一律判 `error`，宁可报错也不误判通过；`within` 的锚点不在页面上判 `miss`。
+
+## 回放
+
+```bash
+python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/payment-settings            # 跑整个目录
+python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/payment-settings --verify   # 连跑两遍，定型用
+```
+
+每条的结论（失败默认重跑一次）：
+
+| 结论 | 意思 | 谁接手 |
+| --- | --- | --- |
+| `pass` | 通过 | — |
+| `flaky` | 第一次没过、重跑通过 | AI 找到不稳的原因修录制：用 `wait` 等看得到的条件，不加 `sleep`，不放宽检查。修 3 次还不稳就删掉录制（用例留给 AI 执行），原因写成知识库的 `caution` 记录 |
+| `fail` | 检查不过，重跑仍不过 | AI 按用例从失败那步执行一遍，确认是退化还是录制写错 |
+| `miss` | 某一步找不到目标或不唯一 | AI 接手这一步：页面改了就更新录制，并写 procedure 记录替换旧的 |
+| `stale` | 用例文件改过，录制作废 | AI 重新执行这条用例并重新录制 |
+| `known-bug` | 失败在已知 bug 那一步 | 不用处理，结果里注明「已知 bug 仍在」 |
+| `fixed?` | 标了已知 bug 却通过了 | AI 确认 bug 是否已修，修了就更新知识和用例标签 |
+| `env` | 没登录、登错人（和 accounts.local.md 的邮箱对不上）、快照里没有要还原的数据 | 人先处理环境，再重跑 |
+| `error` | 回放器出错、录制写错，或清理失败 | 清理失败时后面的录制不再跑，先人工核对环境 |
+
+结果写进 `runs/<run-id>/run.json`（`mode: replay`）和 `timing.md`，每一步的截图、请求也在同一个目录。
+
+## 录制什么时候算定型
+
+新录制或改过的录制，先过 `python3 ~/.claude/skills/qa-agent/scripts/cases.py lint <录制>`，再用 `--verify` 连跑两遍都 `pass` 才算定型，中间不能改任何东西。没定型的不要交给别人用。
+
+改录制不能为了让它通过而放宽：少了检查、`exact` 改成包含、加 `any_status` 或 `known_bug`，`cases.py lint` 都会拦下，要先给用户看，用户同意后在录制顶层写 `"weaken_note"`（原因和谁同意的）。

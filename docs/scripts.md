@@ -1,0 +1,64 @@
+# scripts
+
+| 脚本 | 状态 | 做什么 |
+| --- | --- | --- |
+| `cases.py` | 可用 | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`），用法见 `docs/tests.md` |
+| `knowledge.py` | 可用 | 知识库的选取、按运行结果沉淀、人工确认、过期检测，用法见 `docs/knowledge.md` |
+| `replay.py` | 可用 | 按录制回放，结果写进 `runs/<id>/run.json`（`mode: replay`），用法见 `docs/replays.md` |
+| `report.py` | 可用 | 从 `run.json` 生成给人看的 `runs/<id>/报告.md`；AI 要写进 run.json 的字段见 `docs/report-template.md` |
+
+`cases.py`、`knowledge.py`、`replay.py` 需要 PyYAML（`python3 -m pip install pyyaml`）。
+
+## run.json（草案）
+
+```json
+{
+  "id": "20261129-01",
+  "started": "2026-11-29T20:24:26+08:00",
+  "finished": "2026-11-29T20:53:25+08:00",
+  "env": "test",
+  "deployed": { "web": "d39c30e811" },
+  "tests": [
+    {
+      "id": "t2",
+      "file": "tests/web/tax-rates/02-group-lifecycle.yaml",
+      "role": "settings-user",
+      "verdict": "pass | fail | blocked",
+      "failure_class": "bug | test | env | flaky",
+      "steps": [
+        {
+          "id": "s1",
+          "do": "…",
+          "expect": "…",
+          "verdict": "pass",
+          "evidence": ["t2-s1.png", "t2-s1.network.json"],
+          "knowledge_used": ["web/global/div-as-button.md"],
+          "note": "…"
+        }
+      ]
+    }
+  ],
+  "knowledge": {
+    "observations": [
+      { "record": "web/global/div-as-button.md", "result": "confirmed", "step": "t2/s1", "note": "列表行点名字才打开", "evidence": "t2-s1.png" }
+    ],
+    "proposals": [
+      {
+        "path": "web/admin-tax_rates/open-group.md",
+        "kind": "procedure",
+        "body": "打开一个 tax group：点列表行里的名字文字。整行是 div，没有按钮身份。",
+        "anchors": [{ "repo": "web", "path": "src/pages/tax-rates/" }],
+        "supersedes": null,
+        "step": "t2/s3",
+        "note": "按 role 找不到，改点名字后成功"
+      }
+    ]
+  },
+  "cleanup": "删掉了哪些测试数据、改回了哪些设置"
+}
+```
+
+- `deployed`：测试环境上各仓库的版本，知道就填（比如从 Jenkins 构建记录里查）；不填时 `apply` 用 `config.yaml` 里 `code` 分支的 `origin` 最新版本代替。
+- `knowledge_used`：这一步用到了哪些记录，用来追溯。
+- `observations`：用到的记录在这次运行里是成立（`confirmed`）还是被推翻（`contradicted`）。没用到的不写；只当线索、没法判断的也不写。
+- `proposals`：这次运行学到的新知识。新建的一律是候选；`supersedes` 填被它替换的旧记录。

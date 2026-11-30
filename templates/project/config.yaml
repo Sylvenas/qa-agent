@@ -1,0 +1,48 @@
+# qa-agent 项目配置。引擎（方法和工具）在 ~/.claude/skills/qa-agent，这个目录只放本项目的东西。
+# 账号不在这里，见 knowledge/accounts.local.md。
+format: 1                 # 本目录的格式版本，由引擎管理；对不上时脚本会停下，提示跑 init.py --upgrade
+
+env:
+  name: test
+  web: {web}              # 被测网页的测试环境地址；只在 env 列出的地址上操作，见 knowledge/policies/global.md
+  home: /                 # 造数、清理时先打开的页面（要能带上登录态）
+
+# 怎么核对登录的是谁（evidence.mjs 的 whoami、回放、造数都用）。公开页面、不用登录的写 identity: null
+identity: null
+#  request: {{ method: GET, url: /api/me }}   # 拿当前登录用户的接口
+#  ok: {{ path: code, equals: 0 }}            # 可选：返回里哪个字段等于什么才算已登录
+#  email: data.email                         # 下面是返回里的字段路径
+#  name: data.name
+#  org: data.org_name
+#  roles: data.roles
+
+# 被测功能。用例的 target 写这里的 key，用例放在 tests/<platform>/<key>/
+targets: {{}}
+#  checkout:
+#    platform: web
+#    url: /checkout
+
+# 每个平台用哪个执行工具（引擎 executors/ 下的目录名；项目自己的放在本目录 executors/ 下）
+executors:
+  web: ego
+
+defaults:
+  role: {role}            # knowledge/accounts.local.md 里的角色 key
+
+# 造数和清理（scripts/data.py）：名字一律「<prefix> <运行编号> …」
+data:
+  prefix: "{prefix}"
+  adapter: data/adapter.mjs   # 本项目每类数据怎么造、查、删
+  kinds: {{}}                   # 能造和删的类型 → 造它要的参数，和 adapter.mjs 对得上，如 order: [customer]
+
+evidence:
+  screenshot: every-step
+  network: true
+
+runs_dir: runs
+
+# 被测代码在哪（按改动挑用例、知识过期检测用）。简写「仓库名: 测试环境部署的分支」，仓库在 code_root/仓库名；
+# 也可以写 {{ path: 相对 code_root 的路径, branch: … }}。code_root 不写时是本项目所在 git 仓库的根目录。
+code: {{}}
+#  web: develop
+#  app: {{ path: ., branch: main }}
