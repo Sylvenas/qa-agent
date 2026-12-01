@@ -1,6 +1,6 @@
 # qa-agent
 
-测试智能体（QA agent）的引擎，参考 [vostride/agent-qa](https://github.com/vostride/agent-qa) 的思路做的简化版：
+测试智能体（QA agent）的引擎：
 大脑是 Claude Code（`SKILL.md`），执行工具按平台接入（`executors/`），每个被测项目的用例、知识、证据放在项目自己的 `.qa-agent/` 里。
 
 ## 装上
