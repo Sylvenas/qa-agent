@@ -1,0 +1,30 @@
+README.md
+  06b3c9ce182a3a9e 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "9d80e47e642277c9957603d20b4f1e0d4ca0263f",
+  "prompts": {
+    "06b3c9ce182a3a9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33ff25bd-bf9a-4ebf-aa80-59748ad649bb",
+        "model": "deepseek-flash"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 1,
+      "total_deletions": 1,
+      "accepted_lines": 1,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "README.md": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        }
+      }
+    }
+  }
+}
