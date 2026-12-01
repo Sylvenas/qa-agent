@@ -5,6 +5,7 @@
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/<功能>/03-xxx.json --verify
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/app/<功能>            # App 录制（driver: agent-device）一样跑；
                                                                                     # 用例有 mock 的，每条回放前起代理、回放完停（scripts/proxy.py）
+  python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/app/<功能>            # ArcSite App 录制（driver: arcsite-mcp）另起 MCP 服务跑 scenario_run
   python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/api/<功能>            # 接口录制（driver: hurl，JSON + 同名 .hurl）在 ego 里按角色发请求
 
 结果写进 runs/<run-id>/run.json（mode: replay，格式同 AI 执行），每跑完一条就更新一次，并打印汇总。
@@ -179,7 +180,7 @@ def main() -> None:
     files: list[Path] = []
     for p in args.paths:
         path = Path(p) if Path(p).is_absolute() else QA / p
-        files += sorted(path.glob("*.json")) if path.is_dir() else [path]
+        files += sorted(x for x in path.glob("*.json") if not x.name.endswith(".expected.json")) if path.is_dir() else [path]
     if not files:
         sys.exit("没有找到录制文件")
     cfg = qa_common.config(QA)
@@ -220,6 +221,14 @@ def main() -> None:
             try:
                 if not case.exists() or case_hash(case) != rec.get("case_hash"):
                     res = {"verdict": "stale", "detail": "用例文件改过（或不存在），录制作废，要 AI 重新执行并录制", "steps": [], "cleanup": []}
+                elif rec.get("driver") == "arcsite-mcp":
+                    import arcsite
+                    res = arcsite.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id, args.timeout)
+                    if res["verdict"] in BAD and not args.no_retry:
+                        first = res
+                        res = arcsite.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id + "-retry", args.timeout)
+                        if res["verdict"] == "pass":
+                            res["verdict"], res["detail"] = "flaky", f"第一次：{first.get('detail')}"
                 elif rec.get("driver") == "hurl":
                     import api
                     res = api.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id, args.timeout)

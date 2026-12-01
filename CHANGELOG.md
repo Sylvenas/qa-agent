@@ -2,6 +2,18 @@
 
 每一版写清：改了什么、要不要升级项目格式（要的话在项目里跑 `init.py --upgrade`）。
 
+## arcsite 分支（基于 0.5.0，2026-12-01）
+
+这个分支只给 ArcSite 用，不合回 main。
+
+- ArcSite 跨平台 App（macOS、Windows、Android）用 ArcSite 的 agent MCP 测（`executors/arcsite-mcp/README.md`）：
+  - `scripts/arcsite.py`：每条用例起一个自己的 MCP 服务（常驻），`open` / `tools` / `call` / `begin` / `end` / `close` / `save` / `promote` / `check`。
+  - 证据：截图、界面树、画布上的图纸数据（`drawing_page_state`）、路由和 App 报错。
+  - 录制：ArcSite MCP 的 scenario（`.scenario.yaml` + `.expected.json`），每一步一段；取证用的调用不进录制。
+  - 回放：`replay.py` 另起服务跑 `scenario_run`，失败的结论写预期什么、实际什么；App 没起来判 `env`。
+  - `cases.py lint`、`doctor.py` 认这条路线；`.expected.json` 不当录制。
+- iOS 仍走 agent-device。
+
 ## 0.5.0（2026-12-01）
 
 - 接口路线（`executors/http/README.md`）：接口用例 `platform: api`，和 Web、App 是三条独立路线。

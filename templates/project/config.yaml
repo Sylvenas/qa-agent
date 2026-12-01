@@ -29,8 +29,13 @@ targets: {{}}
 # 每个平台用哪个执行工具（引擎 executors/ 下的目录名；项目自己的放在本目录 executors/ 下）
 executors:
   web: ego
+#  app: arcsite-mcp         # ArcSite 在 macOS / Windows / Android 上；见引擎 executors/arcsite-mcp/README.md（arcsite 分支）
 #  app_ios: agent-device    # App 用例按 app_<device>，没有再看 app；见引擎 executors/agent-device/README.md
 #  api: http                # 接口用例（platform: api）；见引擎 executors/http/README.md
+
+# ArcSite 的 agent MCP（arcsite 分支）：用 -m 编的 App
+#arcsite_mcp:
+#  macos: { app: <…/ArcSite.app> }
 
 # 接口用例的地址（可选，默认 env.web 和 env.home）
 #api:

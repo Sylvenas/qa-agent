@@ -5,7 +5,7 @@ description: 测试智能体：在测试环境端到端测 web 功能、iOS App�
 
 # qa-agent
 
-> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，iOS App（含 WebView）用 agent-device，App 里网页的请求证据和 mock 走 mitmproxy 代理（只支持模拟器）；接口用例用 Hurl 的写法、在 ego 里按角色发请求（executors/http）。缺的部分如实告诉用户。
+> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，ArcSite 跨平台 App（macOS、Windows、Android）用 ArcSite 的 agent MCP（本分支 arcsite 专有），iOS App（含 WebView）用 agent-device，App 里网页的请求证据和 mock 走 mitmproxy 代理（只支持模拟器）；接口用例用 Hurl 的写法、在 ego 里按角色发请求（executors/http）。缺的部分如实告诉用户。
 
 两层：
 - **引擎**（本 skill 的目录，加载时显示的 Base directory；装在 `~/.claude/skills/qa-agent`）：方法、脚本、执行工具、文档、新项目模板。下面写 `$E` 指它，写命令时用 `~/.claude/skills/qa-agent`（允许列表按这个写）；那个路径不存在时用实际目录。
@@ -58,7 +58,7 @@ description: 测试智能体：在测试环境端到端测 web 功能、iOS App�
 ## 执行
 
 执行工具的用法在 `$E/executors/<名字>/README.md`（项目自己的在 `.qa-agent/executors/<名字>/`），按 `config.yaml` 的 `executors` 和用例的 `platform` 选。
-App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<device>`，没有再看 `app`。iOS 用 agent-device：`python3 $E/scripts/device.py open / begin / end / close` 开会话和每步取证，中间的操作直接用 agent-device 命令，见 `$E/executors/agent-device/README.md`。App 里的网页（WebView）也走这条路线，不拿 ego 测：请求证据和 mock 靠 mitmproxy 代理（项目配 `agent_device.proxy`，`device.py` 自动起停），回放用 agent-device，见同一文件。
+App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<device>`，没有再看 `app`。ArcSite 在 macOS、Windows、Android 上用 ArcSite 的 agent MCP：`python3 $E/scripts/arcsite.py open / begin / call / end / close` 为每条用例起一个自己的 MCP 服务、每步取证（截图、界面树、图纸数据），`close` 存成 scenario、`promote` 存成录制，回放跑 `scenario_run`，见 `$E/executors/arcsite-mcp/README.md`；操作 App 先读 `arcsite:arcsite-mcp-guide`。iOS 用 agent-device：`python3 $E/scripts/device.py open / begin / end / close` 开会话和每步取证，中间的操作直接用 agent-device 命令，见 `$E/executors/agent-device/README.md`。App 里的网页（WebView）也走这条路线，不拿 ego 测：请求证据和 mock 靠 mitmproxy 代理（项目配 `agent_device.proxy`，`device.py` 自动起停），回放用 agent-device，见同一文件。
 接口用例（`platform: api`）用 Hurl 的写法写 `runs/<id>/<编号>.hurl`，`python3 $E/scripts/api.py run` 在 ego 里按角色的 profile 发请求、每步留证据，核对通过后 `api.py promote` 存成录制，见 `$E/executors/http/README.md`。和 Web、App 是三条独立路线，不混用；每个被测接口过一遍 `tests/checklists/接口.md`（通用检查和权限矩阵）。
 Web 用例由 AI 执行时，用 `$E/executors/ego/evidence.mjs` 核对身份（`whoami(page, 邮箱, env.identity)`）、每步留证据（截图、请求和返回、页面状态含表单字段的值）、判断「没发请求」，不要自己再写一份；用法在文件开头。它会等这一步的请求都返回、页面停下来再取证；`state.settle.settled` 为 false 的证据不全，加大 `settleMs` 重取这一步，不拿它判对错。运行编号用 `python3 $E/scripts/qa.py run-id` 领。
 

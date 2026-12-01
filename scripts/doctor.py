@@ -123,6 +123,17 @@ def check_agent_device(qa: Path) -> None:
         {"ok": lambda: ok(msg), "warn": lambda: warn(msg, nxt), "fail": lambda: bad(msg, nxt)}.get(level, lambda: warn(msg, nxt))()
 
 
+def check_arcsite(qa: Path) -> None:
+    """ArcSite App 用 ArcSite MCP 测时：MCP 服务、用 -m 编的 App（细节在 arcsite.py check）。"""
+    p = subprocess.run([sys.executable, str(ENGINE / "scripts" / "arcsite.py"), "check"], capture_output=True, text=True,
+                       timeout=120, env={**os.environ, "QA_AGENT_PROJECT": str(qa)})
+    lines = [l.split("\t") for l in p.stdout.splitlines() if l.count("\t") == 2]
+    if not lines:
+        bad("ArcSite MCP 检查没有结果", (p.stderr or p.stdout).strip()[-300:] or "单独跑 arcsite.py check 看报错")
+    for level, msg, nxt in lines:
+        {"ok": lambda: ok(msg), "warn": lambda: warn(msg, nxt), "fail": lambda: bad(msg, nxt)}.get(level, lambda: warn(msg, nxt))()
+
+
 def check_api(qa: Path) -> None:
     """有接口用例时：Hurl（hurlfmt 解析 .hurl）、ego-browser、接口地址（细节在 api.py check）。"""
     p = subprocess.run([sys.executable, str(ENGINE / "scripts" / "api.py"), "check"], capture_output=True, text=True,
@@ -194,6 +205,8 @@ def check_project(qa: Path, has_ego: bool, login: bool) -> None:
         ok(f"代码仓库 {len(cfg['code'])} 个都找得到")
     if cfg.get("agent_device") or "agent-device" in (cfg.get("executors") or {}).values():
         check_agent_device(qa)
+    if cfg.get("arcsite_mcp") or "arcsite-mcp" in (cfg.get("executors") or {}).values():
+        check_arcsite(qa)
     if (cfg.get("executors") or {}).get("api") or any((t or {}).get("platform") == "api" for t in (cfg.get("targets") or {}).values()):
         check_api(qa)
     if login:

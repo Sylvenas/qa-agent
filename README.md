@@ -72,6 +72,7 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | `report.py` | 从 `run.json` 生成 `报告.md` |
 | `data.py` | 造数和清理（通用部分在 `executors/ego/data.mjs`，每类数据怎么造在项目的 `data/adapter.mjs`） |
 | `mock.py` | 只测前端时的接口假数据：从真实证据存、按用例生成规则、和真实返回比字段 |
+| `arcsite.py` | ArcSite 跨平台 App（arcsite 分支）：每条用例起一个 ArcSite MCP 服务，取证、存成 scenario、回放 |
 | `api.py` | 接口用例：按 Hurl 写法的 `.hurl` 在 ego 里按角色发请求、取证、存成录制 |
 | `proxy.py` | App 用例的请求代理（mitmproxy）：WebView 请求的证据、App 用例的 mock；由 `device.py` 和回放自动起停，手动只用 `status` / `stop` |
 
@@ -80,8 +81,8 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | 目录 | 状态 |
 | --- | --- |
 | `executors/ego/` | Web：取证（`evidence.mjs`）、回放运行时、造数、接口假数据 |
+| `executors/arcsite-mcp/` | ArcSite 跨平台 App（macOS、Windows、Android，arcsite 分支）：ArcSite 的 agent MCP，画布内容按图纸数据核对，scenario 录制回放 |
 | `executors/http/` | 接口：执行器（`runner.mjs`，Hurl 写法的断言和取值）、写法和权限矩阵 |
 | `executors/agent-device/` | iOS App 和 App 里的网页（WebView）：会话、取证（`scripts/device.py`）、mitmproxy 代理的插件（`proxy_addon.py`，证据和 mock）、`.ad` 录制回放 |
-| `executors/http/` | 接口测试：规划中 |
 
 项目专用的执行工具（比如某个 App 自己的 MCP）放项目的 `.qa-agent/executors/<名字>/`。

@@ -138,6 +138,21 @@ close
 - 用例有 `mock`（或项目配了 `agent_device.proxy`）的，`replay.py` 每条录制前起代理、按用例现在的 `mock` 换假数据，回放完停掉；整条经过代理的请求存在 `<编号>-proxy.ndjson`。`mock` 和它的假数据文件算进 `case_hash`，改了录制就作废（`stale`）。设备不信任代理的根证书时判 `env`；回放通过但有假数据规则一次都没用到的，结论里会写出来（这次可能打的是真接口）。
 - `cases.py lint` 查 `.ad` 存在、每一步都有 `# qa-step`、有检查、没有只等时间的 `wait`、预期里的文字有没有进检查，和上次提交比少了检查要写 `weaken_note`。
 
+## ArcSite App 的录制（arcsite-mcp）
+
+ArcSite 在 macOS、Windows、Android 上的用例，操作和每一步的预期变化用 ArcSite MCP 自己的 scenario 存，JSON 只记它对应哪条用例、哪几步（每一步是 scenario 的一段）：
+
+```text
+replays/app/<功能>/01-xxx.json             # case、case_hash、driver: "arcsite-mcp"、script、steps
+replays/app/<功能>/01-xxx.scenario.yaml    # 步骤（一个工具调用一步），按段分：s1、s2 …
+replays/app/<功能>/01-xxx.expected.json    # 每一步录制时改了什么（路由、弹窗、图纸元素），带步骤的指纹
+```
+
+- 用 `arcsite.py close` 存 scenario（按每一步 `begin` 的位置分段），`arcsite.py promote` 存成录制。名字里的 `yyMMdd-HHmmss` 存成 `${run.stamp}`，每次回放各用各的。
+- 回放另起一个 MCP 服务跑 `scenario_run`：每一步和录制时比，图纸元素有容差。失败那一段报 `fail`，结论写预期什么、实际什么；App 没起来是 `env`。
+- 步骤（工具和参数）改了，指纹对不上，scenario 跑不了：重录这一段。`intent`、`expect`、注释可以改。
+- `cases.py lint` 查：`.scenario.yaml` 和 `.expected.json` 成对、段和 steps 对得上、没有 `untranslated` 的步骤，`fragile` 的步骤给提醒；和上次提交比步骤少了、`fragile` 多了要写 `weaken_note`。
+
 ## 接口的录制（hurl）
 
 接口用例（`platform: api`）的请求和断言用 Hurl 的写法存在 `.hurl` 里，JSON 只记它对应哪条用例、哪几步：

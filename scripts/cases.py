@@ -630,6 +630,11 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
             rep.add(file, "错误", "", f"config.yaml 的 executors 里没有 app_{dev} 或 app：不知道用哪个执行工具")
         elif (execs.get(f"app_{dev}") or execs.get("app")) == "agent-device" and dev not in (config().get("agent_device") or {}):
             rep.add(file, "错误", "", f"用 agent-device，但 config.yaml 的 agent_device 里没有 {dev}（device、app）")
+        elif (execs.get(f"app_{dev}") or execs.get("app")) == "arcsite-mcp":
+            if dev not in ("macos", "windows", "android"):
+                rep.add(file, "错误", "", f"ArcSite MCP 只能测 macos、windows、android，{dev} 用别的执行工具（iOS 见 agent-device）")
+            elif dev not in (config().get("arcsite_mcp") or {}):
+                rep.add(file, "错误", "", f"用 ArcSite MCP，但 config.yaml 的 arcsite_mcp 里没有 {dev}（app 或 apk）")
         if d.get("mock") is not None:
             if (execs.get(f"app_{dev}") or execs.get("app")) != "agent-device":
                 rep.add(file, "错误", "", "App 用例的 mock 只有 agent-device 这条执行路线支持（走 mitmproxy 代理）")
@@ -902,6 +907,9 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
     if rec.get("driver") == "hurl":
         check_hurl_recording(path, rec, rep, base, untracked)
         return
+    if rec.get("driver") == "arcsite-mcp":
+        check_arcsite_recording(path, rec, rep, base, untracked)
+        return
     for s in rec["steps"]:
         for a in (s.get("actions") or []) if isinstance(s, dict) else []:
             if isinstance(a, dict) and "sleep" in a:
@@ -1000,6 +1008,84 @@ def check_device_recording(path: Path, rec: dict, rep: Report, base: str | None,
             weak.append(f"{script.name} 少了 {no - nn} 个检查")
         elif set(device.ad_checks(old_ad)) - set(device.ad_checks(text)):
             rep.add(file, "提醒", "", f"{script.name} 改了检查的内容，确认没有放宽")
+    try:
+        old = json.loads(old_json)
+    except json.JSONDecodeError:
+        old = {}
+    if rec.get("known_bug") and not old.get("known_bug"):
+        weak.append("加了 known_bug（失败不再算新问题）")
+    report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
+
+
+def check_arcsite_recording(path: Path, rec: dict, rep: Report, base: str | None, untracked: list[str]) -> None:
+    """ArcSite App 录制：JSON 记用例和步骤，操作和预期变化在同目录的 .scenario.yaml / .expected.json（ArcSite MCP 的 scenario）。"""
+    file = show(path)
+    script = path.parent / str(rec.get("script") or "")
+    if not rec.get("script") or not script.exists():
+        rep.add(file, "错误", "", f"script 指向的 .scenario.yaml 不存在：{rec.get('script')}")
+        return
+    exp = script.with_name(script.name.replace(".scenario.yaml", ".expected.json"))
+    if not exp.exists():
+        rep.add(file, "错误", "", f"缺 {exp.name}：scenario 和它的预期变化要成对（arcsite.py promote 生成）")
+    try:
+        sc = yaml.safe_load(script.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        rep.add(file, "错误", "", f"{script.name} 解析失败：{e}")
+        return
+    segs = [s.get("id") for s in sc.get("segments") or [] if isinstance(s, dict)]
+    ids = [s.get("id") for s in rec["steps"] if isinstance(s, dict)]
+    for sid in ids:
+        if sid not in segs:
+            rep.add(file, "错误", sid, f"{script.name} 里没有 {sid} 这一段：回放失败时对不到这一步")
+    for sid in segs:
+        if sid not in ids:
+            rep.add(file, "错误", sid, f"{script.name} 有 {sid} 这一段，录制的 steps 里没有")
+    text = script.read_text(encoding="utf-8")
+    if "untranslated" in text:
+        rep.add(file, "错误", "", f"{script.name} 有没写出来的步骤（untranslated）：scenario_run 不会跑它，按 MCP 的提示重录")
+    fragile = len(re.findall(r"^\s*fragile:", text, re.M))
+    if fragile:
+        rep.add(file, "提醒", "", f"{script.name} 有 {fragile} 步标了 fragile（换平台、换窗口大小容易失败）：能换成按文字、icon 找的就换")
+    kb = rec.get("known_bug")
+    if kb and kb.get("step") not in ids:
+        rep.add(file, "错误", "", f"known_bug.step {kb.get('step')} 不在 steps 里")
+    if not base:
+        return
+    old_json, old_sc = base_text(path, base), base_text(script, base)
+    if old_json is None:
+        untracked.append(file)
+        return
+    weak = []
+    if old_sc is not None:
+        def steps_of(t: str) -> int | None:
+            try:
+                return sum(len(s.get("steps") or []) for s in (yaml.safe_load(t) or {}).get("segments") or [] if isinstance(s, dict))
+            except yaml.YAMLError:
+                return None
+        no, nn = steps_of(old_sc), steps_of(text)
+        if no is not None and nn is not None and nn < no:
+            weak.append(f"{script.name} 少了 {no - nn} 步（每一步回放都核对它改了什么）")
+        if len(re.findall(r"^\s*fragile:", old_sc, re.M)) < fragile:
+            weak.append("多了 fragile 的步骤")
+        if len(re.findall(r"^\s*expect:", old_sc, re.M)) > len(re.findall(r"^\s*expect:", text, re.M)):
+            weak.append("删了步骤上自己加的 expect 检查")
+    old_exp = base_text(exp, base) if exp.exists() else None
+    if old_exp is not None:
+        def checks(raw: str) -> int | None:
+            """预期变化里能核对的项：路由、出现和消失的 UI、图纸增删改的元素。"""
+            try:
+                steps = (json.loads(raw) or {}).get("steps") or {}
+            except json.JSONDecodeError:
+                return None
+            n = 0
+            for v in steps.values():
+                ui, dr = v.get("ui") or {}, v.get("drawing") or {}
+                n += (1 if ui.get("route") else 0) + len(ui.get("appeared") or []) + len(ui.get("gone") or []) + \
+                    sum(len(dr.get(k) or []) for k in ("added", "removed", "changed")) + (1 if dr.get("opened") else 0)
+            return n
+        no, nn = checks(old_exp), checks(exp.read_text(encoding="utf-8"))
+        if no is not None and nn is not None and nn < no:
+            weak.append(f"{exp.name} 少了 {no - nn} 项预期变化")
     try:
         old = json.loads(old_json)
     except json.JSONDecodeError:
@@ -1376,7 +1462,7 @@ def looks_like_case(p: Path) -> bool:
 
 
 def looks_like_recording(p: Path) -> bool:
-    if QA / "runs" in p.resolve().parents:
+    if QA / "runs" in p.resolve().parents or p.name.endswith(".expected.json"):  # ArcSite scenario 的预期变化，不是录制
         return False
     try:
         return is_recording(json.loads(p.read_text(encoding="utf-8")))
@@ -1386,7 +1472,7 @@ def looks_like_recording(p: Path) -> bool:
 
 def collect(paths: list[str]) -> tuple[list[Path], list[Path]]:
     if not paths:
-        return all_case_files(), sorted(REPLAYS.rglob("*.json"))
+        return all_case_files(), sorted(x for x in REPLAYS.rglob("*.json") if not x.name.endswith(".expected.json"))
     case_files, rec_files = [], []
     for raw in paths:
         p = resolve(raw)
