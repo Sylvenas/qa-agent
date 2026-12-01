@@ -15,7 +15,7 @@ python3 ~/Developer/qa-agent/scripts/install.py        # 装 PyYAML、挂到 ~/.
 python3 ~/.claude/skills/qa-agent/scripts/doctor.py    # 自检；在项目目录里跑还会检查项目
 ```
 
-网页测试要用 [ego lite](https://lite.ego.app/)（`ego-browser skill` 能打印用法就是装好了），只测 App、接口的可以不装。iOS App 用 [agent-device](https://github.com/callstack/agent-device)（`npm install -g agent-device`，要 Xcode），App 里网页的请求证据和 mock 还要 [mitmproxy](https://mitmproxy.org/)（`brew install mitmproxy`），见 `executors/agent-device/README.md`。Node 脚本都在 ego 的 Node 进程里跑，不需要另装 Node 依赖。更新：`git pull` 后看 [`CHANGELOG.md`](CHANGELOG.md)。
+网页测试要用 [ego lite](https://lite.ego.app/)（`ego-browser skill` 能打印用法就是装好了），只测 App、接口的可以不装。iOS App 用 [agent-device](https://github.com/callstack/agent-device)（`npm install -g agent-device`，要 Xcode），App 里网页的请求证据和 mock 还要 [mitmproxy](https://mitmproxy.org/)（`brew install mitmproxy`），见 `executors/agent-device/README.md`。接口用例要 [Hurl](https://hurl.dev)（`brew install hurl`，用它的写法和 `hurlfmt`），请求在 ego 里发，见 `executors/http/README.md`。Node 脚本都在 ego 的 Node 进程里跑，不需要另装 Node 依赖。更新：`git pull` 后看 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 两层
 
@@ -72,6 +72,7 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | `report.py` | 从 `run.json` 生成 `报告.md` |
 | `data.py` | 造数和清理（通用部分在 `executors/ego/data.mjs`，每类数据怎么造在项目的 `data/adapter.mjs`） |
 | `mock.py` | 只测前端时的接口假数据：从真实证据存、按用例生成规则、和真实返回比字段 |
+| `api.py` | 接口用例：按 Hurl 写法的 `.hurl` 在 ego 里按角色发请求、取证、存成录制 |
 | `proxy.py` | App 用例的请求代理（mitmproxy）：WebView 请求的证据、App 用例的 mock；由 `device.py` 和回放自动起停，手动只用 `status` / `stop` |
 
 ## 执行工具
@@ -79,6 +80,7 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | 目录 | 状态 |
 | --- | --- |
 | `executors/ego/` | Web：取证（`evidence.mjs`）、回放运行时、造数、接口假数据 |
+| `executors/http/` | 接口：执行器（`runner.mjs`，Hurl 写法的断言和取值）、写法和权限矩阵 |
 | `executors/agent-device/` | iOS App 和 App 里的网页（WebView）：会话、取证（`scripts/device.py`）、mitmproxy 代理的插件（`proxy_addon.py`，证据和 mock）、`.ad` 录制回放 |
 | `executors/http/` | 接口测试：规划中 |
 

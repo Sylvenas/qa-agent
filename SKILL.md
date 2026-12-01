@@ -1,11 +1,11 @@
 ---
 name: qa-agent
-description: 测试智能体：在测试环境端到端测 web 功能和 iOS App（含 App 里的网页 / WebView），先列字段地图、需求清单画范围图给人确认，写用例并做写入前检查、按用例执行留证据、另起 agent 核对、出测试报告和结果图、录制回放、造数和清理、只测前端时用接口假数据，并维护项目的 QA 知识库。当用户说「帮我测一下这个需求」「AI 测试 / 自测 / 端到端测试」「提测前跑一遍」「修完复测」「按 case 测」「重放上次的用例」「出测试报告」「这个需求要测哪些」「范围图」「在 iOS 模拟器上测」「测 App 里的网页」「e2e test this PR」，或给了 Jira、PR、PRD、Slack 讨论加一句要测，或提到 qa-agent、.qa-agent 时使用；项目里还没有 .qa-agent/ 的，先用它的 init 建。替代已废弃的 feature-test、ego-case-replay、web-e2e-verification。不用于：生产环境、单元测试、只在 localhost 上看一眼。
+description: 测试智能体：在测试环境端到端测 web 功能、iOS App（含 App 里的网页 / WebView）和接口，先列字段地图、需求清单画范围图给人确认，写用例并做写入前检查、按用例执行留证据、另起 agent 核对、出测试报告和结果图、录制回放、造数和清理、只测前端时用接口假数据，并维护项目的 QA 知识库。当用户说「帮我测一下这个需求」「AI 测试 / 自测 / 端到端测试」「提测前跑一遍」「修完复测」「按 case 测」「重放上次的用例」「出测试报告」「这个需求要测哪些」「范围图」「在 iOS 模拟器上测」「测 App 里的网页」「测一下这个接口」「接口测试」「权限测试」「e2e test this PR」，或给了 Jira、PR、PRD、Slack 讨论加一句要测，或提到 qa-agent、.qa-agent 时使用；项目里还没有 .qa-agent/ 的，先用它的 init 建。替代已废弃的 feature-test、ego-case-replay、web-e2e-verification。不用于：生产环境、单元测试、只在 localhost 上看一眼。
 ---
 
 # qa-agent
 
-> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，iOS App（含 WebView）用 agent-device，App 里网页的请求证据和 mock 走 mitmproxy 代理（只支持模拟器）；接口的执行工具还没接入。缺的部分如实告诉用户。
+> 现状（2026-11-30）：定范围（字段地图、需求清单、范围图和结果图）、用例检查、知识沉淀、录制回放、测试报告、造数和清理、接口假数据可用；Web 用 ego，iOS App（含 WebView）用 agent-device，App 里网页的请求证据和 mock 走 mitmproxy 代理（只支持模拟器）；接口用例用 Hurl 的写法、在 ego 里按角色发请求（executors/http）。缺的部分如实告诉用户。
 
 两层：
 - **引擎**（本 skill 的目录，加载时显示的 Base directory；装在 `~/.claude/skills/qa-agent`）：方法、脚本、执行工具、文档、新项目模板。下面写 `$E` 指它，写命令时用 `~/.claude/skills/qa-agent`（允许列表按这个写）；那个路径不存在时用实际目录。
@@ -59,6 +59,7 @@ description: 测试智能体：在测试环境端到端测 web 功能和 iOS App
 
 执行工具的用法在 `$E/executors/<名字>/README.md`（项目自己的在 `.qa-agent/executors/<名字>/`），按 `config.yaml` 的 `executors` 和用例的 `platform` 选。
 App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<device>`，没有再看 `app`。iOS 用 agent-device：`python3 $E/scripts/device.py open / begin / end / close` 开会话和每步取证，中间的操作直接用 agent-device 命令，见 `$E/executors/agent-device/README.md`。App 里的网页（WebView）也走这条路线，不拿 ego 测：请求证据和 mock 靠 mitmproxy 代理（项目配 `agent_device.proxy`，`device.py` 自动起停），回放用 agent-device，见同一文件。
+接口用例（`platform: api`）用 Hurl 的写法写 `runs/<id>/<编号>.hurl`，`python3 $E/scripts/api.py run` 在 ego 里按角色的 profile 发请求、每步留证据，核对通过后 `api.py promote` 存成录制，见 `$E/executors/http/README.md`。和 Web、App 是三条独立路线，不混用；每个被测接口过一遍 `tests/checklists/接口.md`（通用检查和权限矩阵）。
 Web 用例由 AI 执行时，用 `$E/executors/ego/evidence.mjs` 核对身份（`whoami(page, 邮箱, env.identity)`）、每步留证据（截图、请求和返回、页面状态含表单字段的值）、判断「没发请求」，不要自己再写一份；用法在文件开头。它会等这一步的请求都返回、页面停下来再取证；`state.settle.settled` 为 false 的证据不全，加大 `settleMs` 重取这一步，不拿它判对错。运行编号用 `python3 $E/scripts/qa.py run-id` 领。
 
 0. **造数和清理**：运行开始先跑 `python3 $E/scripts/data.py sweep`，清掉以前运行没删掉的测试数据。每条用例有 `setup` 的先跑 `data.py setup <用例> --run <id> --test <编号>`，按它打印的编号和名字执行；结束跑 `data.py teardown <用例> --run <id>`，前面的步骤失败了也要跑。AI 自己的 ego 脚本里也可以直接用 `$E/executors/ego/data.mjs` 的 `load()`（用法在文件开头）。界面上填的名字用「<前缀> <运行编号> …」（前缀是 `env.data.prefix`，运行编号带个人标识，如 `20261130-01-xt`：测试账号是大家共用的，清理时靠它只删自己造的）。

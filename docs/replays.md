@@ -138,6 +138,19 @@ close
 - 用例有 `mock`（或项目配了 `agent_device.proxy`）的，`replay.py` 每条录制前起代理、按用例现在的 `mock` 换假数据，回放完停掉；整条经过代理的请求存在 `<编号>-proxy.ndjson`。`mock` 和它的假数据文件算进 `case_hash`，改了录制就作废（`stale`）。设备不信任代理的根证书时判 `env`；回放通过但有假数据规则一次都没用到的，结论里会写出来（这次可能打的是真接口）。
 - `cases.py lint` 查 `.ad` 存在、每一步都有 `# qa-step`、有检查、没有只等时间的 `wait`、预期里的文字有没有进检查，和上次提交比少了检查要写 `weaken_note`。
 
+## 接口的录制（hurl）
+
+接口用例（`platform: api`）的请求和断言用 Hurl 的写法存在 `.hurl` 里，JSON 只记它对应哪条用例、哪几步：
+
+```text
+replays/api/<功能>/01-xxx.json     # case、case_hash、role、driver: "hurl"、script、steps
+replays/api/<功能>/01-xxx.hurl
+```
+
+- 用 `api.py promote --run <id> --test t1 --to replays/api/<功能>/<用例文件名>` 从 AI 执行时的 `runs/<id>/t1.hurl` 生成：运行编号换成 `{{run}}`，每一步的预期和断言并排打出来。
+- 回放在 ego 里按角色的 profile 发请求（`executors/http/runner.mjs`），每条前先核对各角色登录的是谁，登错就是 `env`。断言不过、取值取不到是 `fail`；请求没发出去、写法不支持是 `error`。失败那一步之后的不再跑，`# qa-cleanup` 后面的请求会跑（删这条用例建的数据），清理失败记进 `cleanup`，后面的录制不再跑。
+- `cases.py lint` 查：`.hurl` 能解析、执行器支持、地址写 `{{base}}`、没写 `Cookie` / `Authorization`、`X-QA-Role` 的角色在账号表里、`# qa-step` 和 steps 对得上、`# qa-cleanup` 在最后；预期里引号中的值没进断言、改数据却没写清理的给提醒；和上次提交比少了断言要写 `weaken_note`。
+
 ## 录制什么时候算定型
 
 新录制或改过的录制，先过 `python3 ~/.claude/skills/qa-agent/scripts/cases.py lint <录制>`，再用 `--verify` 连跑两遍都 `pass` 才算定型，中间不能改任何东西。没定型的不要交给别人用。

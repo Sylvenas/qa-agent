@@ -636,6 +636,15 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
             elif not (((config().get("agent_device") or {}).get("proxy") or {}).get("hosts")):
                 rep.add(file, "错误", "", "App 用例的 mock 走 mitmproxy 代理：config.yaml 的 agent_device.proxy.hosts 写上被测接口和网页的域名")
 
+    if case.platform == "api":
+        execs = config().get("executors") or {}
+        if execs.get("api") != "http":
+            rep.add(file, "错误", "", "接口用例要在 config.yaml 的 executors 里写 api: http（执行器见引擎 executors/http/README.md）")
+        if d.get("mock") is not None:
+            rep.add(file, "错误", "", "接口用例不用 mock：假数据只用来测前端，接口用例测的就是真接口")
+        if d.get("setup"):
+            rep.add(file, "提醒", "", "接口用例的前置数据直接在 .hurl 里用接口建、用 [Captures] 取 id；setup 只给 Web / App 用例用")
+
     fmap = feature_map(case.platform, case.target) if case.target else None
     covered_required: set[str] = set()
     if not case.covers:
@@ -890,6 +899,9 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
     if rec.get("driver") == "agent-device":
         check_device_recording(path, rec, rep, base, untracked)
         return
+    if rec.get("driver") == "hurl":
+        check_hurl_recording(path, rec, rep, base, untracked)
+        return
     for s in rec["steps"]:
         for a in (s.get("actions") or []) if isinstance(s, dict) else []:
             if isinstance(a, dict) and "sleep" in a:
@@ -967,8 +979,8 @@ def check_device_recording(path: Path, rec: dict, rep: Report, base: str | None,
     kb = rec.get("known_bug")
     if kb and kb.get("step") not in ids:
         rep.add(file, "错误", "", f"known_bug.step {kb.get('step')} 不在 steps 里")
-    case_path = QA / str(rec.get("case") or "")
-    if case_path.exists():
+    case_path = QA / str(rec["case"]) if rec.get("case") else None
+    if case_path and case_path.is_file():
         csteps = [x for x in (yaml.safe_load(case_path.read_text(encoding="utf-8")) or {}).get("steps") or [] if isinstance(x, dict)]
         by_step = device.ad_step_checks(text)
         for i, sid in enumerate(ids):
@@ -988,6 +1000,73 @@ def check_device_recording(path: Path, rec: dict, rep: Report, base: str | None,
             weak.append(f"{script.name} 少了 {no - nn} 个检查")
         elif set(device.ad_checks(old_ad)) - set(device.ad_checks(text)):
             rep.add(file, "提醒", "", f"{script.name} 改了检查的内容，确认没有放宽")
+    try:
+        old = json.loads(old_json)
+    except json.JSONDecodeError:
+        old = {}
+    if rec.get("known_bug") and not old.get("known_bug"):
+        weak.append("加了 known_bug（失败不再算新问题）")
+    report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
+
+
+def check_hurl_recording(path: Path, rec: dict, rep: Report, base: str | None, untracked: list[str]) -> None:
+    """接口录制：JSON 记用例和步骤，请求和断言在同目录的 .hurl 里（# qa-step 标出每一步）。"""
+    import api
+    file = show(path)
+    script = path.parent / str(rec.get("script") or "")
+    if not rec.get("script") or not script.exists():
+        rep.add(file, "错误", "", f"script 指向的 .hurl 不存在：{rec.get('script')}")
+        return
+    try:
+        entries = api.parse(script)
+    except api.HurlError as e:
+        rep.add(file, "错误", "", str(e))
+        return
+    for ln, msg in api.problems(entries):
+        rep.add(file, "错误", "", f"{script.name} 第 {ln} 行：{msg}")
+    ids = [s.get("id") for s in rec["steps"] if isinstance(s, dict)]
+    marked = list(dict.fromkeys(e["step"] for e in entries if not e["cleanup"]))
+    if None in marked:
+        rep.add(file, "错误", "", f"{script.name} 开头的请求前没有 `# qa-step`：每条请求都要属于某一步")
+    for sid in ids:
+        if sid not in marked:
+            rep.add(file, "错误", sid, f"{script.name} 里没有 `# qa-step {sid}` 的请求")
+    for sid in marked:
+        if sid and sid not in ids:
+            rep.add(file, "错误", sid, f"{script.name} 标了 `# qa-step {sid}`，录制的 steps 里没有")
+    kb = rec.get("known_bug")
+    if kb and kb.get("step") not in ids:
+        rep.add(file, "错误", "", f"known_bug.step {kb.get('step')} 不在 steps 里")
+    roles = {e["role"] for e in entries if e["role"] and e["role"] != "none"}
+    acc = QA / "knowledge" / "accounts.local.md"
+    acc_text = acc.read_text(encoding="utf-8") if acc.exists() else ""
+    for r in sorted(roles):
+        if f"`{r}`" not in acc_text:
+            rep.add(file, "错误", "", f"X-QA-Role: {r} 不在 knowledge/accounts.local.md 的角色里")
+    case_path = QA / str(rec["case"]) if rec.get("case") else None
+    case = (yaml.safe_load(case_path.read_text(encoding="utf-8")) or {}) if case_path and case_path.is_file() else {}
+    if any(e["method"] in api.WRITE_METHODS for e in entries) and case.get("teardown") is None:
+        rep.add(file, "提醒", "", "有改数据的请求（POST/PUT/PATCH/DELETE），用例没写 teardown：建的数据要按运行编号删（teardown 写类型），"
+                             "或者在 .hurl 里自己删、再加 `# qa-cleanup` 兜底，用例写 teardown: []")
+    if any(e["method"] in api.WRITE_METHODS for e in entries) and not any(e["cleanup"] for e in entries) and not case.get("teardown"):
+        rep.add(file, "提醒", "", "回放失败会停在那一步，后面删数据的请求跑不到：最后加 `# qa-cleanup`，写失败时要补删的请求")
+    csteps = [x for x in case.get("steps") or [] if isinstance(x, dict)]
+    by_step = api.step_asserts(entries)
+    for i, sid in enumerate(ids):
+        if i < len(csteps):
+            for gap in api.expect_gaps(csteps[i].get("expect"), by_step.get(sid, [])):
+                rep.add(file, "提醒", sid, gap)
+    if not base:
+        return
+    old_json, old_hurl = base_text(path, base), base_text(script, base)
+    if old_json is None:
+        untracked.append(file)
+        return
+    weak = []
+    if old_hurl is not None:
+        no, nn = api.assert_count(old_hurl), api.assert_count(script.read_text(encoding="utf-8"))
+        if nn < no:
+            weak.append(f"{script.name} 少了 {no - nn} 个断言")
     try:
         old = json.loads(old_json)
     except json.JSONDecodeError:

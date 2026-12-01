@@ -2,6 +2,17 @@
 
 每一版写清：改了什么、要不要升级项目格式（要的话在项目里跑 `init.py --upgrade`）。
 
+## 0.5.0（2026-12-01）
+
+- 接口路线（`executors/http/README.md`）：接口用例 `platform: api`，和 Web、App 是三条独立路线。
+  - 请求和断言用 Hurl 的写法写在 `.hurl` 里（`hurlfmt` 解析），在 ego 里按角色的 profile 发（`page.fetch`），登录态不出浏览器；`executors/http/runner.mjs` 实现常用的查询、JSONPath、过滤和断言。
+  - 换角色用请求头 `X-QA-Role`，不登录写 `none`；跑之前核对每个角色登录的是谁。
+  - `scripts/api.py`：`run`（每步证据 `network.json`，和 Web 的兼容）、`promote`（存成 `replays/api/` 的 JSON + `.hurl`）、`check`、`vars`。
+  - 回放：`replay.py` 一起跑，结论 pass / fail / error / env / flaky；失败后 `# qa-cleanup` 的请求补删数据。
+  - `cases.py lint`：接口用例和接口录制的检查（写法支持、地址、登录头、角色、步骤标记、断言改弱）。
+  - 必测清单 `tests/checklists/接口.md`：不登录、越权、不合法输入、不出 5xx、前后一致、状态变化、重复提交、和前端字段一致。
+- 项目格式不变（只加了可选的 `api`、`executors.api`），不用升级。已有项目要用接口必测清单，把引擎 `templates/project/tests/checklists/接口.md` 拷到项目的 `tests/checklists/`。
+
 ## 0.4.0（2026-11-30）
 
 - App 里的网页（WebView）的请求证据和 mock：走 mitmproxy 代理，和浏览器里的 Web 测试是两条路线，不混用（`executors/agent-device/README.md`）。
