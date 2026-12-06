@@ -1,0 +1,328 @@
+tests/fixtures/project/tests/web/demo/09-fixed.yaml
+  08d62a1b08ad3e11 1-9
+tests/helpers.py
+  08d62a1b08ad3e11 1-122
+tests/fixtures/project/tests/web/demo2/02-blocked.yaml
+  08d62a1b08ad3e11 1-6
+tests/run.py
+  08d62a1b08ad3e11 1-106
+tests/fixtures/project/replays/web/demo/04-pending.spec.mjs
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/replays/web/demo/09-fixed.spec.mjs
+  08d62a1b08ad3e11 1-5
+tests/fixtures/project/replays/web/demo/11-missing-step.json
+  08d62a1b08ad3e11 1-19
+tests/fixtures/project/tests/web/demo/07-resolved.yaml
+  08d62a1b08ad3e11 1-7
+tests/js/data.test.mjs
+  08d62a1b08ad3e11 1-117
+tests/fixtures/project/replays/web/demo2/02-blocked.json
+  08d62a1b08ad3e11 1-15
+tests/test_lint.py
+  08d62a1b08ad3e11 1-154
+tests/fixtures/project/replays/web/demo/02-fail.json
+  08d62a1b08ad3e11 1-15
+tests/fixtures/project/replays/web/demo/11-missing-step.spec.mjs
+  08d62a1b08ad3e11 1-5
+tests/test_report.py
+  08d62a1b08ad3e11 1-71
+tests/fixtures/project/tests/web/demo/10-soft.yaml
+  08d62a1b08ad3e11 1-6
+tests/fixtures/project/replays/web/demo/02-fail.spec.mjs
+  08d62a1b08ad3e11 1-5
+tests/fixtures/project/replays/web/demo/06-pending-mismatch.spec.mjs
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/replays/web/demo/10-soft.spec.mjs
+  08d62a1b08ad3e11 1-6
+tests/test_replay_logic.py
+  08d62a1b08ad3e11 1-109
+tests/fixtures/project/replays/web/demo/09-fixed.json
+  08d62a1b08ad3e11 1-19
+tests/js/known.mjs
+  08d62a1b08ad3e11 1-2
+tests/fixtures/project/tests/web/demo/05-pending-any.yaml
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/tests/web/demo3/01-other.yaml
+  08d62a1b08ad3e11 1-6
+tests/fixtures/site/server.mjs
+  08d62a1b08ad3e11 1-112
+tests/fixtures/project/replays/web/demo/06-pending-mismatch.json
+  08d62a1b08ad3e11 1-30
+tests/js/evidence.test.mjs
+  08d62a1b08ad3e11 1-66
+tests/fixtures/project/replays/web/demo2/01-cleanup-fail.spec.mjs
+  08d62a1b08ad3e11 1-6
+tests/fixtures/project/replays/web/demo3/01-other.spec.mjs
+  08d62a1b08ad3e11 1-5
+tests/fixtures/project/data/adapter.mjs
+  08d62a1b08ad3e11 1-18
+tests/fixtures/project/replays/web/demo/08-known-bug.spec.mjs
+  08d62a1b08ad3e11 1-14
+tests/fixtures/project/tests/web/demo/12-setup.yaml
+  08d62a1b08ad3e11 1-10
+tests/fixtures/project/replays/web/demo/05-pending-any.spec.mjs
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/replays/web/demo/07-resolved.spec.mjs
+  08d62a1b08ad3e11 1-5
+tests/fixtures/project/replays/web/demo/03-miss.spec.mjs
+  08d62a1b08ad3e11 1-6
+tests/test_promote.py
+  08d62a1b08ad3e11 1-244
+tests/fixtures/project/tests/web/demo/08-known-bug.yaml
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/tests/web/demo/02-fail.yaml
+  08d62a1b08ad3e11 1-6
+tests/fixtures/project/replays/web/demo/07-resolved.json
+  08d62a1b08ad3e11 1-21
+tests/fixtures/project/replays/web/demo/01-create-pass.spec.mjs
+  08d62a1b08ad3e11 1-15
+tests/fixtures/project/replays/web/demo/03-miss.json
+  08d62a1b08ad3e11 1-15
+tests/fixtures/project/replays/web/demo/08-known-bug.json
+  08d62a1b08ad3e11 1-24
+tests/fixtures/project/replays/web/demo/04-pending.json
+  08d62a1b08ad3e11 1-30
+tests/test_e2e_replay.py
+  08d62a1b08ad3e11 1-143
+tests/fixtures/project/knowledge/memory/web/demo/bug-double-save.md
+  08d62a1b08ad3e11 1-3
+tests/fixtures/project/replays/web/demo/10-soft.json
+  08d62a1b08ad3e11 1-15
+tests/README.md
+  08d62a1b08ad3e11 1-41
+tests/corpus.py
+  08d62a1b08ad3e11 1-283
+tests/fixtures/project/replays/web/demo2/02-blocked.spec.mjs
+  08d62a1b08ad3e11 1-5
+tests/fixtures/project/tests/web/demo/01-create-pass.yaml
+  08d62a1b08ad3e11 1-8
+tests/corpus_eval.mjs
+  08d62a1b08ad3e11 1-94
+tests/fixtures/project/tests/web/demo/11-missing-step.yaml
+  08d62a1b08ad3e11 1-8
+tests/fixtures/project/replays/web/demo3/01-other.json
+  08d62a1b08ad3e11 1-15
+tests/fixtures/project/replays/web/demo/05-pending-any.json
+  08d62a1b08ad3e11 1-29
+tests/fixtures/project/tests/web/demo2/01-cleanup-fail.yaml
+  08d62a1b08ad3e11 1-6
+tests/fixtures/project/replays/web/demo2/01-cleanup-fail.json
+  08d62a1b08ad3e11 1-15
+tests/fixtures/project/replays/web/demo/12-setup.spec.mjs
+  08d62a1b08ad3e11 1-6
+tests/fixtures/project/tests/web/demo/06-pending-mismatch.yaml
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/tests/web/demo/03-miss.yaml
+  08d62a1b08ad3e11 1-6
+tests/fixtures/project/tests/web/demo/04-pending.yaml
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/replays/web/demo/01-create-pass.json
+  08d62a1b08ad3e11 1-19
+tests/fixtures/project/replays/web/demo/12-setup.json
+  08d62a1b08ad3e11 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "6fcaad2864669bb57f0ca1819384bd7e23088a4b",
+  "prompts": {
+    "08d62a1b08ad3e11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c09a8ab-a8f0-4060-b634-3d08e7377b28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 2219,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "tests/fixtures/project/replays/web/demo/04-pending.spec.mjs": {
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/replays/web/demo/11-missing-step.json": {
+          "accepted_lines": 19
+        },
+        "tests/fixtures/project/replays/web/demo/10-soft.spec.mjs": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo/07-resolved.spec.mjs": {
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/replays/web/demo/08-known-bug.spec.mjs": {
+          "accepted_lines": 14
+        },
+        "tests/fixtures/project/replays/web/demo/03-miss.spec.mjs": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo/06-pending-mismatch.spec.mjs": {
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/replays/web/demo2/01-cleanup-fail.json": {
+          "accepted_lines": 15
+        },
+        "tests/js/evidence.test.mjs": {
+          "accepted_lines": 66
+        },
+        "tests/fixtures/project/replays/web/demo/05-pending-any.spec.mjs": {
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/tests/web/demo/02-fail.yaml": {
+          "accepted_lines": 6
+        },
+        "tests/helpers.py": {
+          "accepted_lines": 122
+        },
+        "tests/fixtures/project/tests/web/demo/10-soft.yaml": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo/03-miss.json": {
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo/06-pending-mismatch.json": {
+          "accepted_lines": 30
+        },
+        "tests/fixtures/project/replays/web/demo/12-setup.json": {
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo/09-fixed.json": {
+          "accepted_lines": 19
+        },
+        "tests/fixtures/project/replays/web/demo3/01-other.spec.mjs": {
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/replays/web/demo/12-setup.spec.mjs": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/tests/web/demo/05-pending-any.yaml": {
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/replays/web/demo/02-fail.spec.mjs": {
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/tests/web/demo/01-create-pass.yaml": {
+          "accepted_lines": 8
+        },
+        "tests/fixtures/project/tests/web/demo/09-fixed.yaml": {
+          "accepted_lines": 9
+        },
+        "tests/fixtures/project/replays/web/demo/04-pending.json": {
+          "accepted_lines": 30
+        },
+        "tests/fixtures/project/tests/web/demo3/01-other.yaml": {
+          "accepted_lines": 6
+        },
+        "tests/test_replay_logic.py": {
+          "accepted_lines": 109
+        },
+        "tests/test_lint.py": {
+          "accepted_lines": 154
+        },
+        "tests/fixtures/project/replays/web/demo/11-missing-step.spec.mjs": {
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/tests/web/demo/03-miss.yaml": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo/01-create-pass.spec.mjs": {
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo3/01-other.json": {
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo2/02-blocked.spec.mjs": {
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/replays/web/demo/05-pending-any.json": {
+          "accepted_lines": 29
+        },
+        "tests/fixtures/project/replays/web/demo/09-fixed.spec.mjs": {
+          "accepted_lines": 5
+        },
+        "tests/js/known.mjs": {
+          "accepted_lines": 2
+        },
+        "tests/test_e2e_replay.py": {
+          "accepted_lines": 143
+        },
+        "tests/fixtures/project/replays/web/demo/08-known-bug.json": {
+          "accepted_lines": 24
+        },
+        "tests/fixtures/project/tests/web/demo/04-pending.yaml": {
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/tests/web/demo/12-setup.yaml": {
+          "accepted_lines": 10
+        },
+        "tests/fixtures/project/tests/web/demo/06-pending-mismatch.yaml": {
+          "accepted_lines": 11
+        },
+        "tests/corpus_eval.mjs": {
+          "accepted_lines": 94
+        },
+        "tests/fixtures/project/tests/web/demo/07-resolved.yaml": {
+          "accepted_lines": 7
+        },
+        "tests/fixtures/project/replays/web/demo/07-resolved.json": {
+          "accepted_lines": 21
+        },
+        "tests/fixtures/project/replays/web/demo/10-soft.json": {
+          "accepted_lines": 15
+        },
+        "tests/fixtures/site/server.mjs": {
+          "accepted_lines": 112
+        },
+        "tests/README.md": {
+          "accepted_lines": 41
+        },
+        "tests/fixtures/project/tests/web/demo/11-missing-step.yaml": {
+          "accepted_lines": 8
+        },
+        "tests/corpus.py": {
+          "accepted_lines": 283
+        },
+        "tests/test_report.py": {
+          "accepted_lines": 71
+        },
+        "tests/test_promote.py": {
+          "accepted_lines": 244
+        },
+        "tests/js/data.test.mjs": {
+          "accepted_lines": 117
+        },
+        "tests/fixtures/project/replays/web/demo/02-fail.json": {
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/tests/web/demo/08-known-bug.yaml": {
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/tests/web/demo2/01-cleanup-fail.yaml": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/tests/web/demo2/02-blocked.yaml": {
+          "accepted_lines": 6
+        },
+        "tests/run.py": {
+          "accepted_lines": 106
+        },
+        "tests/fixtures/project/knowledge/memory/web/demo/bug-double-save.md": {
+          "accepted_lines": 3
+        },
+        "tests/fixtures/project/replays/web/demo2/01-cleanup-fail.spec.mjs": {
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/data/adapter.mjs": {
+          "accepted_lines": 18
+        },
+        "tests/fixtures/project/replays/web/demo/01-create-pass.json": {
+          "accepted_lines": 19
+        },
+        "tests/fixtures/project/replays/web/demo2/02-blocked.json": {
+          "accepted_lines": 15
+        }
+      }
+    }
+  }
+}
