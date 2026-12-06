@@ -1,0 +1,145 @@
+scripts/web.py
+  08d62a1b08ad3e11 220-252,258,262-264,521,605-609,622,628-630,632,659-672,674-676,681,687-689,694,699-700,702-706,708,711-713,720-722,726-732,735,738,913-914,941-943
+VERSION
+  08d62a1b08ad3e11 1
+README.md
+  08d62a1b08ad3e11 53,67
+docs/replays.md
+  08d62a1b08ad3e11 47,56-60,67,80-88
+tests/test_brief.py
+  08d62a1b08ad3e11 1-56
+tests/fixtures/project/replays/web/demo/01-create-pass.spec.mjs
+  08d62a1b08ad3e11 8
+SKILL.md
+  08d62a1b08ad3e11 17-29,86,90
+scripts/cases.py
+  08d62a1b08ad3e11 1093
+tests/test_lint.py
+  08d62a1b08ad3e11 147-171
+tests/corpus_eval.mjs
+  08d62a1b08ad3e11 18,34-35,37-40,44-46,49,52,54-64,81,87-88
+tests/test_promote.py
+  08d62a1b08ad3e11 26,57,67-74,79-80,117,122,139,154-173,181,183-184,186,200,261-271
+executors/web/req.mjs
+  08d62a1b08ad3e11 1-17
+scripts/qa.py
+  08d62a1b08ad3e11 7-9,22-80,83-86,90-94
+CHANGELOG.md
+  08d62a1b08ad3e11 5-23
+tests/js/req.test.mjs
+  08d62a1b08ad3e11 1-34
+executors/playwright/net.mjs
+  08d62a1b08ad3e11 7,10,15,59,64,72
+executors/playwright/README.md
+  08d62a1b08ad3e11 73
+tests/corpus.py
+  08d62a1b08ad3e11 16-17,19,45,162,184-185,254,260,262,274-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "4203fe46fbaece0cecb63b4b2bac6c5edacc5b17",
+  "prompts": {
+    "08d62a1b08ad3e11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c09a8ab-a8f0-4060-b634-3d08e7377b28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 476,
+      "total_deletions": 109,
+      "accepted_lines": 455,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "scripts/web.py": {
+          "additions": 101,
+          "deletions": 45,
+          "accepted_lines": 98
+        },
+        "docs/replays.md": {
+          "additions": 18,
+          "deletions": 5,
+          "accepted_lines": 16
+        },
+        "tests/js/req.test.mjs": {
+          "additions": 42,
+          "deletions": 8,
+          "accepted_lines": 34
+        },
+        "README.md": {
+          "additions": 2,
+          "deletions": 2,
+          "accepted_lines": 2
+        },
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "tests/test_lint.py": {
+          "additions": 25,
+          "accepted_lines": 25
+        },
+        "SKILL.md": {
+          "additions": 16,
+          "deletions": 3,
+          "accepted_lines": 15
+        },
+        "tests/corpus.py": {
+          "additions": 14,
+          "deletions": 5,
+          "accepted_lines": 14
+        },
+        "executors/playwright/README.md": {
+          "additions": 1,
+          "accepted_lines": 1
+        },
+        "CHANGELOG.md": {
+          "additions": 21,
+          "deletions": 2,
+          "accepted_lines": 19
+        },
+        "tests/test_brief.py": {
+          "additions": 56,
+          "accepted_lines": 56
+        },
+        "scripts/qa.py": {
+          "additions": 75,
+          "deletions": 5,
+          "accepted_lines": 71
+        },
+        "scripts/cases.py": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "executors/playwright/net.mjs": {
+          "additions": 6,
+          "deletions": 4,
+          "accepted_lines": 6
+        },
+        "tests/corpus_eval.mjs": {
+          "additions": 27,
+          "deletions": 12,
+          "accepted_lines": 27
+        },
+        "tests/fixtures/project/replays/web/demo/01-create-pass.spec.mjs": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "tests/test_promote.py": {
+          "additions": 52,
+          "deletions": 15,
+          "accepted_lines": 51
+        },
+        "executors/web/req.mjs": {
+          "additions": 17,
+          "accepted_lines": 17
+        }
+      }
+    }
+  }
+}
