@@ -10,7 +10,7 @@ QA agent 测试时用的知识：规则、测试账号、常备测试数据、�
 | 路径 | 放什么 | 谁写 |
 | --- | --- | --- |
 | `policies/` | 测试规则，每次运行全部带上；和用例冲突时以规则为准 | 人写 |
-| `accounts.local.md` | 角色 → ego profile → 账号 → Org → 权限（不写密码）。模板 `accounts.example.md` | 人写，AI 回填「最近核对」 |
+| `accounts.local.md` | 角色 → 账号（含测试环境的密码）→ 用来做什么 → Org → 权限；网页、App、接口共用。不进 git；AI 用 `accounts.py list` 看，不直接读。模板 `accounts.example.md` | 人写，AI 回填「最近核对」 |
 | `data.local.md` | 常备测试数据：AI 造不了、又常用的数据。模板 `data.example.md` | 人写，AI 回填「最近核对」 |
 | `memory/<平台>/<范围>/<名字>.md` | 从运行里学到的记录，一条一个文件 | 只通过 `scripts/knowledge.py` 改 |
 

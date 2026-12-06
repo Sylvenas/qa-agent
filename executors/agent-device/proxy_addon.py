@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +42,37 @@ def cors(origin: str | None, preflight: http.Request | None = None) -> dict:
         h["access-control-allow-headers"] = preflight.headers.get("access-control-request-headers", "*")
         h["access-control-max-age"] = "0"
     return h
+
+
+SECRET_KEY = re.compile(r"pass(word|wd)?$|^pwd$|secret", re.I)
+FORM_SECRET = re.compile(r"((?:^|&)[^=&]*(?:pass(?:word|wd)?|pwd|secret)[^=&]*=)[^&]*", re.I)
+
+
+def redact(text: str | None) -> str | None:
+    """请求体里的密码之类换成 ***（登录请求不把密码留进证据）；没有就原样返回。"""
+    if not text:
+        return text
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return FORM_SECRET.sub(r"\1***", text)
+    hit = False
+
+    def scrub(o):
+        nonlocal hit
+        if isinstance(o, list):
+            return [scrub(x) for x in o]
+        if isinstance(o, dict):
+            out = {}
+            for k, v in o.items():
+                if SECRET_KEY.search(str(k)) and not isinstance(v, (dict, list)):
+                    out[k], hit = "***", True
+                else:
+                    out[k] = scrub(v)
+            return out
+        return o
+    data = scrub(data)
+    return json.dumps(data, ensure_ascii=False) if hit else text
 
 
 def text_of(msg: http.Message | None) -> str | None:
@@ -165,7 +197,7 @@ class QAProxy:
             return
         req, resp = flow.request, flow.response
         line = {"ts": round(time.time(), 3), "method": req.method, "url": req.pretty_url,
-                "status": resp.status_code if resp else None, "postData": text_of(req),
+                "status": resp.status_code if resp else None, "postData": redact(text_of(req)),
                 "body": text_of(resp), "mocked": flow.metadata.get("qa_mock")}
         if error:
             line["failed"] = error

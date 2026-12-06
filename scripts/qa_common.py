@@ -136,3 +136,43 @@ def new_run_id(qa: Path, runs: Path | None = None) -> str:
     while (runs / f"{day}-{n:02d}-{tag}").exists():
         n += 1
     return f"{day}-{n:02d}-{tag}"
+
+
+# ---------- 网页的执行工具 ----------
+
+PW_DIR = ENGINE / "executors" / "playwright"
+
+
+def web_executor(cfg: dict) -> str:
+    """网页用哪个执行工具：config.yaml 的 executors.web，默认 playwright；写 ego 是旧做法（0.7 起不再维护）。"""
+    return str((cfg.get("executors") or {}).get("web") or "playwright")
+
+
+def env_hosts(cfg: dict) -> list[str]:
+    """测试环境的域名（env 里所有网址的域名）：取证时这些域名上的接口请求都留，不只留和页面同一主域名的。"""
+    from urllib.parse import urlparse
+    out = []
+    for v in (cfg.get("env") or {}).values():
+        if isinstance(v, str) and v.startswith("http"):
+            h = urlparse(v).hostname
+            if h and h not in out:
+                out.append(h)
+    return out
+
+
+def target_conf(cfg: dict, target: str | None) -> dict:
+    """被测功能在哪个域名上、用什么设备：{ origin, device, url }。
+    targets.<功能>.base 写 env 里的 key（如 h5、web_alt）或完整网址，默认 env.web；
+    device 写 Playwright 的设备名（如 "iPhone 13"），不写是桌面浏览器。"""
+    env = cfg.get("env") or {}
+    t = (cfg.get("targets") or {}).get(target or "") or {}
+    base = t.get("base") or "web"
+    origin = base if str(base).startswith("http") else env.get(base)
+    if not origin:
+        raise RuntimeError(f"targets.{target}.base 是 {base}，但 config.yaml 的 env 里没有 {base}")
+    return {"origin": str(origin).rstrip("/"), "device": t.get("device"), "url": t.get("url")}
+
+
+def node() -> str:
+    import shutil
+    return shutil.which("node") or "node"

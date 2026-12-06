@@ -13,7 +13,7 @@ target: tax-rates           # config.yaml 里 targets 的 key，和所在目录�
 role: settings-user         # knowledge/accounts.local.md 的角色 key；多个角色时写成列表
 tags: [tax-rates, validation]   # known-bug：按现在的代码预期会失败，用来复测已知问题
 covers: [TR-01]             # 测的是功能地图里的哪几个流程（必填）
-bug: web/admin-tax_rates/bug-blank-name-saved.md   # 只有 known-bug 用例写：knowledge/memory 下的 bug 记录，可以是列表；每条都要对应到下面某一步
+bug: web/admin-tax_rates/bug-blank-name-saved.md   # 只有 known-bug 用例写：knowledge/memory 下的 bug 记录，可以是列表；每条都要对应到下面某一步。这次运行刚发现、还没 apply 的，lint 加 --run <运行编号>
 distinct_from:              # 可选：和同功能下很像的用例的区别，写了才不算重复
   01-new-form-validation: 只复测已知 bug；01 测正常校验
 setup:                      # 可选：执行前用 data.py setup 造好的前置数据，不在界面上点
@@ -70,7 +70,7 @@ steps:
 
 页面的某个状态用真实数据很难造出来时（空列表、报错、超长名字、几千行、别的权限、接口很慢），用 `mock` 把接口返回换成假数据，不用造数也不用清理。
 
-- 假数据从真实返回录，不手写：`python3 ~/.claude/skills/qa-agent/scripts/mock.py save runs/<id>/<步骤>.network.json <接口片段> tests/<平台>/<功能>/mocks/<名字>.json`，要改的字段写在用例的 `patch` 里。从同一条路线的真实运行里录：Web 用例从 ego 的证据录，App 用例从走代理的证据录。
+- 假数据从真实返回录，不手写：`python3 ~/.claude/skills/qa-agent/scripts/mock.py save runs/<id>/<步骤>.network.json <接口片段> tests/<平台>/<功能>/mocks/<名字>.json`，要改的字段写在用例的 `patch` 里。从同一条路线的真实运行里录：网页用例从 `web.py step` 的证据录，App 用例从走代理的证据录。
 - 用了假数据的用例只判前端：页面怎么显示、前端怎么校验、发了什么请求。后端的规则、保存后的结果、副作用不在这类用例里判，这类问题也不从这类用例里报。
 - 接口改了，假数据会过期：`mock.py check` 拿之后真实运行里同一接口的返回比字段，少了的、类型变了的要重新录。所以每个用假数据的接口，至少要有一条真实用例也会调到它。
 - 主流程（建、存、删）仍用真实后端，假数据只补页面状态。
@@ -80,7 +80,7 @@ steps:
 
 | | Web 用例（浏览器） | App 用例（App 和 App 里的网页 / WebView） |
 | --- | --- | --- |
-| 谁换假数据 | ego 里拦截：执行前 `mock.py rules <用例> --out runs/<id>/<编号>-mock.json` 生成规则，在 ego 脚本里用 `executors/ego/mock.mjs` 开拦截（用法在文件开头） | mitmproxy 代理：`device.py open` 按用例的 `mock` 自动起，`close` 停，不用手动生成规则。要先在 `config.yaml` 配 `agent_device.proxy.hosts`，只支持 iOS 模拟器，见 `executors/agent-device/README.md` |
+| 谁换假数据 | 浏览器里拦截：执行前 `mock.py rules <用例> --out runs/<id>/<编号>-mock.json` 生成规则，`web.py open` 加 `--mock <规则文件>`；回放时 `replay.py` 按用例自动生成、自动开 | mitmproxy 代理：`device.py open` 按用例的 `mock` 自动起，`close` 停，不用手动生成规则。要先在 `config.yaml` 配 `agent_device.proxy.hosts`，只支持 iOS 模拟器，见 `executors/agent-device/README.md` |
 | 回放 | 还不支持假数据 | 支持：`replay.py` 每条录制前按用例现在的 `mock` 起代理、回放完停；改了 `mock` 或它的假数据文件，录制作废（`stale`） |
 
 ## 写入前检查（cases.py lint）

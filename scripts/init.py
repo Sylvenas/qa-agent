@@ -45,7 +45,8 @@ def init(root: Path, web: str, name: str, prefix: str, role: str) -> None:
     print(f"""
 接下来：
 1. 填 {qa / 'config.yaml'}：要登录的网站写 identity（拿当前用户的接口和字段）；被测功能写进 targets；按改动挑用例要的话写 code。
-2. 填 {qa / 'knowledge' / 'accounts.local.md'}：角色 key 对应哪个 ego profile（profile 要先在 ego 里建好、登录）。不进 git。
+2. 填 {qa / 'knowledge' / 'accounts.local.md'}：测试账号、密码、用来做什么，角色 key 对应哪个账号（网页、App、接口共用；网页的登录态自动存在 .auth/）。不进 git。
+   要让 AI 自己登录、切换账号：在 config.yaml 写 login（登录接口和测试环境域名）。
 3. 用例会造数据的，在 {qa / 'data' / 'adapter.mjs'} 写每类数据怎么造、查、删，类型写进 config.yaml 的 data.kinds。
 4. 第一个功能：在 tests/web/<功能>/ 写功能地图.md，再写用例，跑 {qa_common.cmd('cases.py')} lint。
    流程和格式见 {qa_common.ENGINE / 'SKILL.md'} 和 docs/。""")

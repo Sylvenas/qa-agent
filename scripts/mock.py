@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """只测前端时用的假数据：从真实运行的证据里存返回、按用例生成拦截规则、检查假数据和真实接口还对不对得上。
-拦截本身按路线分开：Web 用例在引擎的 executors/ego/mock.mjs（用 rules 生成的规则）；
+拦截本身按路线分开：Web 用例在引擎的 executors/web/mock.mjs（用 rules 生成的规则）；
 App 用例由 scripts/proxy.py 的 mitmproxy 代理换（device.py open 时自动用 rules_of 生成，不用手动跑 rules）。
 在项目目录里跑（往上找 .qa-agent/）。
 

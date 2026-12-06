@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qa-agent 接口路线：请求和断言用 Hurl 的写法写在 .hurl 里，在 ego 里按角色的 profile 发（page.fetch，登录态不出浏览器），
+"""qa-agent 接口路线：请求和断言用 Hurl 的写法写在 .hurl 里，在浏览器里按角色的登录态发（默认 Playwright，登录态在 .auth/；旧做法是 ego 的 profile），
 判断言、取值由引擎的 executors/http/runner.mjs 做。用法见 executors/http/README.md。在项目目录里跑：
 
   python3 ~/.claude/skills/qa-agent/scripts/api.py check
@@ -268,13 +268,20 @@ def case_roles(case: dict) -> list[str]:
 
 def resolve_roles(names: set[str]) -> dict:
     """角色 → { profileId, expectEmail }（none 不用 profile）。取不到抛 RuntimeError。"""
-    from replay import account_for, profile_id
-    out, cache = {}, {}
+    from replay import account_for, profile_id, role_ids
+    out, cache, used = {}, {}, {}
+    ego = qa_common.web_executor(qa_common.config(qa_common.project())) == "ego"
     for r in sorted(names):
         if r == "none":
             out[r] = None
             continue
+        if not ego:  # Playwright：每个角色一个浏览器上下文，各自的登录态，不会互相挤掉
+            out[r] = {"profileId": None, "expectEmail": role_ids(r)[1]}
+            continue
         name, email = account_for(r)
+        if name in used:  # 同一个 profile 的登录态是共用的：两个角色同时在线，后登录的会把前一个挤掉
+            raise RuntimeError(f"角色 {used[name]} 和 {r} 用的是同一个 ego profile（{name}）：同一条用例里要同时在线，在 accounts.local.md 里给它们分开 profile")
+        used[name] = r
         cache.setdefault(name, profile_id(name))
         out[r] = {"profileId": cache[name], "expectEmail": email}
     return out
@@ -296,7 +303,7 @@ def base_vars(cfg: dict, run_id: str, extra: list[str] | None = None) -> dict:
 def execute(qa: Path, cfg: dict, hurl: Path, case: dict, rd: Path, test: str, run_id: str,
             extra: list[str] | None, stop_on_fail: bool, timeout: int) -> dict:
     """跑一份 .hurl，写证据，返回 { ok, env?, error?, steps: { sid: {...} }, results }。"""
-    from replay import ego
+    from replay import browser_job
     entries = parse(hurl)
     bad = problems(entries)
     if bad:
@@ -312,11 +319,12 @@ def execute(qa: Path, cfg: dict, hurl: Path, case: dict, rd: Path, test: str, ru
     ac = api_conf(cfg)
     if not ac["base"]:
         raise HurlError("config.yaml 没有接口地址：写 api.base，或 env.web")
-    job = {"base": ac["base"], "home": ac["home"], "identity": cfg.get("identity"), "roles": role_map,
+    from replay import login_fields
+    job = {"base": ac["base"], "home": ac["home"], "identity": cfg.get("identity"), "roles": role_map, **login_fields(cfg, None),
            "defaultRole": roles[0], "vars": base_vars(cfg, run_id, extra), "stopOnFail": stop_on_fail, "entries": entries}
-    res = ego(rd, f"{test}-api", "runApi", job, timeout, runtime=RUNNER)
+    res = browser_job(rd, f"{test}-api", "runApi", job, timeout, runtime=RUNNER)
     if res is None:
-        return {"ok": False, "error": f"ego 没有返回结果（超时 {timeout}s 或出错），看 runs/{rd.name}/.jobs/{test}-api.log", "steps": {}, "results": []}
+        return {"ok": False, "error": f"浏览器没有返回结果（超时 {timeout}s 或出错），看 runs/{rd.name}/.jobs/{test}-api.log", "steps": {}, "results": []}
     if not res.get("ok"):
         return {"ok": False, "env": res.get("env"), "error": res.get("error"), "steps": {}, "results": res.get("results") or [],
                 "identities": res.get("identities")}
@@ -519,7 +527,12 @@ def cmd_check(qa: Path, cfg: dict) -> int:
         lines.append(("ok", v[0] if v else "hurlfmt", ""))
     else:
         lines.append(("fail", "没装 Hurl（接口用例用它的写法，hurlfmt 解析）", "brew install hurl"))
-    lines.append(("ok", "ego-browser", "") if shutil.which("ego-browser") else ("fail", "没有 ego-browser（接口请求在 ego 里发）", "装 ego lite"))
+    if qa_common.web_executor(cfg) == "ego":
+        lines.append(("ok", "ego-browser", "") if shutil.which("ego-browser") else ("fail", "没有 ego-browser（接口请求在 ego 里发）", "装 ego lite"))
+    else:
+        import web
+        miss = web.installed()
+        lines.append(("fail", miss, f"cd {qa_common.PW_DIR} && npm install && npx playwright install chromium") if miss else ("ok", "Playwright（接口请求在它的浏览器里发）", ""))
     ac = api_conf(cfg)
     lines.append(("ok", f"接口地址 {ac['base']}", "") if ac["base"] else ("fail", "没有接口地址", "config.yaml 写 api.base 或 env.web"))
     if cfg.get("identity") is None:

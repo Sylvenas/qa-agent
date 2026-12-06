@@ -1,5 +1,5 @@
 # qa-agent 项目配置。引擎（方法和工具）在 ~/.claude/skills/qa-agent，这个目录只放本项目的东西。
-# 账号不在这里，见 knowledge/accounts.local.md。
+# 账号和密码不在这里，见 knowledge/accounts.local.md（不进 git）。
 format: 1                 # 本目录的格式版本，由引擎管理；对不上时脚本会停下，提示跑 init.py --upgrade
 
 env:
@@ -7,7 +7,7 @@ env:
   web: {web}              # 被测网页的测试环境地址；只在 env 列出的地址上操作，见 knowledge/policies/global.md
   home: /                 # 造数、清理时先打开的页面（要能带上登录态）
 
-# 怎么核对登录的是谁（evidence.mjs 的 whoami、回放、造数都用）。公开页面、不用登录的写 identity: null
+# 怎么核对登录的是谁（登录态、回放、造数都用）。公开页面、不用登录的写 identity: null
 identity: null
 #  request: {{ method: GET, url: /api/me }}   # 拿当前登录用户的接口
 #  ok: {{ path: code, equals: 0 }}            # 可选：返回里哪个字段等于什么才算已登录
@@ -16,11 +16,24 @@ identity: null
 #  org: data.org_name
 #  roles: data.roles
 
+# 测试账号自动登录（可选）：没登录、登错人时，AI 和回放用 accounts.local.md 里的账号密码自己登录、切换。
+# 只在 hosts 列出的测试环境域名上登录；不配就只核对，没登录时停下请人登录。
+#login:
+#  request: {{ method: POST, url: /api/login, body: {{ username: "{{email}}", password: "{{password}}" }} }}   # {{email}}、{{password}} 换成账号表里的
+#  logout: {{ method: POST, url: /api/logout }}   # 切换账号、访客角色退出登录时用
+#  message: errorMessage                         # 可选：登录失败时返回里说原因的字段路径
+#  hosts: [test.example.com]
+
 # 被测功能。用例的 target 写这里的 key，用例放在 tests/<platform>/<key>/
 targets: {{}}
 #  checkout:
 #    platform: web
 #    url: /checkout
+#  customer-page:           # 不在 env.web 上的页面：base 写 env 里的 key（或完整网址）；手机上看的页面写 Playwright 的设备名
+#    platform: web
+#    base: h5               # env 里要有 h5: https://m.test.example.com
+#    device: "iPhone 13"
+#    url: /order/
 #  settings-web:            # App 里的页面：platform: app，写 device；link 是直接打开这一页的 deep link（可选）
 #    platform: app
 #    device: ios
@@ -28,9 +41,14 @@ targets: {{}}
 
 # 每个平台用哪个执行工具（引擎 executors/ 下的目录名；项目自己的放在本目录 executors/ 下）
 executors:
-  web: ego
+  web: playwright          # 网页（含手机网页 H5）：Playwright，见引擎 executors/playwright/README.md
 #  app_ios: agent-device    # App 用例按 app_<device>，没有再看 app；见引擎 executors/agent-device/README.md
 #  api: http                # 接口用例（platform: api）；见引擎 executors/http/README.md
+
+# Playwright 的项目辅助函数（可选）：页面上反复用、又只能按 UI 库写法操作的（如某个下拉框怎么选），写在这里给执行和录制共用
+#playwright:
+#  helpers: executors/playwright/helpers.mjs
+#  settle_ms: 20000        # AI 执行时每一步最多等页面停下来多久（默认 10000），测试环境慢时调大
 
 # 接口用例的地址（可选，默认 env.web 和 env.home）
 #api:
@@ -42,6 +60,14 @@ executors:
 #  ios: {{ device: "iPhone 16", app: com.example.app }}   # 模拟器名或 UDID；bundle id
 #  proxy:                    # 可选：App 的请求走 mitmproxy（App 里网页的请求证据、App 用例的 mock；只支持模拟器）
 #    hosts: [api.example.com]   # 被测接口和网页的域名（含子域名），只有它们走代理
+#  login:                    # 可选：App 登录页的选择器，device.py login 用测试账号登录（账号密码在 accounts.local.md）
+#    email: 'label="Email" editable=true'
+#    password: 'label="Password" editable=true'
+#    submit: 'label="Log In"'
+#    logged_in: 'label="Projects"'           # 可选：登录成功后出现的元素
+#    to_login: ['label="Log In"']            # 可选：启动后先到欢迎页的，依次点这些进登录页
+#    after_submit: ['label="Test"']        # 可选：点登录后可能弹出的选择（比如测试包选服务器），出现才点
+#    logout: ['label="Settings"', 'label="Log Out"']   # 可选：登录着别人时依次点这些退出
 
 defaults:
   role: {role}            # knowledge/accounts.local.md 里的角色 key

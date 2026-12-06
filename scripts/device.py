@@ -8,6 +8,9 @@
   python3 ~/.claude/skills/qa-agent/scripts/device.py begin s3 --run <id> --test t1   每一步操作前
   python3 ~/.claude/skills/qa-agent/scripts/device.py end s3 --run <id> --test t1     每一步操作后：等界面停下来，再取证
   python3 ~/.claude/skills/qa-agent/scripts/device.py close --run <id> --test t1      用例结束（失败了也要跑）：关会话、停代理，写出这次录的 .ad
+  python3 ~/.claude/skills/qa-agent/scripts/device.py login --role <角色> [--device ios]
+        用测试账号登录 App（按 config.yaml 的 agent_device.login 填账号密码；密码从 accounts.local.md 读，不打印、不进录制）。
+        在 open 之前跑：登录态留在设备上，之后的用例会话直接用；已登录着别人时先按 logout 退出
   python3 ~/.claude/skills/qa-agent/scripts/device.py promote --run <id> --test t1 --to replays/app/<功能>/<用例文件名>
         核对通过后存成录制（JSON + .ad），每一步开头标好 # qa-step
 
@@ -62,6 +65,14 @@ def ad_conf(cfg: dict) -> dict:
       agent_device:
         command: [agent-device]            # 可选：封装了 agent-device 的入口
         ios: { device: "iPhone 15", app: com.example.app }   # 模拟器名或 UDID；被测 App 的 bundle id
+        login:                             # 可选：App 登录页的选择器，device.py login 按它登录测试账号
+          email: 'label="Email" editable=true'
+          password: 'label="Password" editable=true'
+          submit: 'label="Log In"'
+          logged_in: 'label="Projects"'    # 可选：登录成功后出现的元素
+          to_login: ['label="Log In"']     # 可选：启动后先到欢迎页的，依次点这些进登录页
+          after_submit: ['label="Test"']             # 可选：点登录后可能弹出的选择（比如测试包选服务器），出现才点
+          logout: ['label="Settings"', 'label="Log Out"']   # 可选：已登录着别人时，依次点这些退出
     """
     return cfg.get("agent_device") or {}
 
@@ -80,7 +91,7 @@ def ad_cmd(cfg: dict) -> list[str]:
 
 
 def platforms(cfg: dict) -> dict[str, dict]:
-    return {k: v for k, v in ad_conf(cfg).items() if k not in ("command", "proxy") and isinstance(v, dict)}
+    return {k: v for k, v in ad_conf(cfg).items() if k not in ("command", "proxy", "login") and isinstance(v, dict)}
 
 
 def call(cfg: dict, args: list[str], session: str | None = None, timeout: int = 120) -> tuple[bool, dict, str]:
@@ -393,6 +404,92 @@ def cmd_open(qa: Path, cfg: dict, a) -> int:
     print(f"第一屏：{a.test}-s0.png、{a.test}-s0.ui.txt（核对账号用）")
     print(p.stdout.strip()[:4000])
     return 0
+
+
+def cmd_login(qa: Path, cfg: dict, a) -> int:
+    """用测试账号登录 App。单独开一个不录制的会话，登录态留在设备上；密码走 stdin，不进命令行、输出和录制。"""
+    import accounts
+    lc = ad_conf(cfg).get("login") or {}
+    if not all(lc.get(k) for k in ("email", "password", "submit")):
+        sys.exit("config.yaml 的 agent_device.login 要写 email、password、submit 三个选择器（App 登录页的两个输入框和登录按钮）")
+    role = a.role or (cfg.get("defaults") or {}).get("role")
+    try:
+        acc = accounts.resolve(qa, role)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    if acc["guest"] or not acc["email"] or not acc["password"]:
+        sys.exit(f"角色 {role} 在 accounts.local.md 里没有账号或没写密码，不能自动登录")
+    plats = platforms(cfg)
+    dev = a.device or next(iter(plats), None)
+    info = plats.get(dev or "")
+    if not info or not info.get("device") or not info.get("app"):
+        sys.exit(f"config.yaml 的 agent_device 里没有 {dev}（要 device 和 app）")
+    s = f"qa-login-{role}-{int(time.time())}"
+    ok, data, _ = call(cfg, ["open", str(info["app"]), "--platform", dev, *device_args(str(info["device"])), "--relaunch"], session=s, timeout=240)
+    if not ok:
+        sys.exit(f"打开 App 失败：{data.get('message') or data}")
+    events = None
+    try:
+        e_ok, e_data, _ = call(cfg, ["events"], session=s, timeout=30)
+        events = e_data.get("path") if e_ok else None
+        call(cfg, ["wait", "stable", "500", "15000", "--no-record"], session=s, timeout=40)
+        on_login, _, _ = call(cfg, ["wait", lc["email"], "4000", "--no-record"], session=s, timeout=30)
+        logged = False
+        if not on_login and lc.get("logged_in"):
+            logged, _, _ = call(cfg, ["wait", lc["logged_in"], "3000", "--no-record"], session=s, timeout=30)
+        if not on_login and not logged and lc.get("to_login"):  # 欢迎页之类：先点进登录页
+            for sel in lc["to_login"]:
+                call(cfg, ["press", sel, "--settle", "--no-record"], session=s, timeout=60)
+            on_login, _, _ = call(cfg, ["wait", lc["email"], "10000", "--no-record"], session=s, timeout=30)
+        if not on_login:
+            if not lc.get("logout"):
+                print("App 没在登录页（可能登录着别人），config.yaml 的 agent_device.login 没写 logout：先手动退出，或补上 logout")
+                return 1
+            for sel in lc["logout"]:
+                ok, data, _ = call(cfg, ["press", sel, "--settle", "--no-record"], session=s, timeout=60)
+                if not ok:
+                    print(f"退出登录时点不到 {sel}：{data.get('message') or data}")
+                    return 1
+            on_login, data, _ = call(cfg, ["wait", lc["email"], "15000", "--no-record"], session=s, timeout=40)
+            if not on_login:
+                print(f"按 logout 点完了，还是没看到登录页（{lc['email']}）")
+                return 1
+        ok, data, _ = call(cfg, ["fill", lc["email"], acc["email"], "--no-record"], session=s, timeout=60)
+        if ok:
+            p = subprocess.run(ad_cmd(cfg) + ["fill", lc["password"], "--text-stdin", "--no-record", "--json", "--session", s],
+                               input=acc["password"], capture_output=True, text=True, timeout=60)
+            try:
+                ok = bool(json.loads(p.stdout).get("success"))
+            except json.JSONDecodeError:
+                ok = p.returncode == 0
+            data = {"message": "填不进密码：" + (p.stdout.strip() or p.stderr.strip())[-300:]} if not ok else data
+        if ok:
+            ok, data, _ = call(cfg, ["press", lc["submit"], "--settle", "--no-record"], session=s, timeout=90)
+        if not ok:
+            print(f"登录没做完：{data.get('message') or data}")
+            return 1
+        for sel in lc.get("after_submit") or []:  # 点了登录后可能弹出的选择（如测试包让选服务器）：出现才点
+            shown, _, _ = call(cfg, ["wait", sel, "5000", "--no-record"], session=s, timeout=30)
+            if shown:
+                call(cfg, ["press", sel, "--settle", "--no-record"], session=s, timeout=60)
+        if lc.get("logged_in"):
+            ok, data, _ = call(cfg, ["wait", lc["logged_in"], "30000", "--no-record"], session=s, timeout=60)
+        else:
+            call(cfg, ["wait", "stable", "800", "20000", "--no-record"], session=s, timeout=40)
+            still, _, _ = call(cfg, ["wait", lc["email"], "2000", "--no-record"], session=s, timeout=20)
+            ok, data = not still, {"message": "点了登录还停在登录页"}
+        shot = qa / (cfg.get("runs_dir") or "runs") / "_login" / f"{s}.png"
+        shot.parent.mkdir(parents=True, exist_ok=True)
+        call(cfg, ["screenshot", str(shot), "--no-record"], session=s, timeout=60)
+        if not ok:
+            print(f"登录 {acc['email']} 没成功：{data.get('message') or data}（截图 {shot}）。登录有频率限制，先别反复重试")
+            return 1
+        print(f"App 已登录 {acc['email']}（角色 {role}），截图 {shot}；登录态留在设备上，之后 open 用例会话直接用")
+        return 0
+    finally:
+        call(cfg, ["close"], session=s, timeout=60)
+        if events and Path(events).exists():  # 这个会话的事件记录里可能有输入过的文字：删掉
+            Path(events).unlink()
 
 
 def recorded_count(cfg: dict, s: str) -> int | None:
@@ -805,8 +902,9 @@ def main() -> None:
     sub.add_parser("close")
     pr = sub.add_parser("promote"); pr.add_argument("--to", required=True, help="replays/app/<功能>/<用例文件名>")
     pr.add_argument("--force", action="store_true")
+    lg = sub.add_parser("login"); lg.add_argument("--role"); lg.add_argument("--device")
     for p in sub.choices.values():
-        if p.prog.split()[-1] != "check":
+        if p.prog.split()[-1] not in ("check", "login"):
             p.add_argument("--run", required=True); p.add_argument("--test", required=True)
     a = ap.parse_args()
     qa = qa_common.project()
@@ -818,7 +916,7 @@ def main() -> None:
             sys.exit(str(e))
     fn = {"check": lambda: cmd_check(qa, cfg), "open": lambda: cmd_open(qa, cfg, a), "begin": lambda: cmd_begin(qa, cfg, a),
           "end": lambda: cmd_end(qa, cfg, a), "close": lambda: cmd_close(qa, cfg, a),
-          "promote": lambda: cmd_promote(qa, cfg, a)}[a.cmd]
+          "promote": lambda: cmd_promote(qa, cfg, a), "login": lambda: cmd_login(qa, cfg, a)}[a.cmd]
     try:
         sys.exit(fn())
     except DeviceError as e:

@@ -1,10 +1,85 @@
 # replays：录制与回放
 
 用例被 AI 执行、核对通过后，把每一步「做了什么、怎么判断对」存成一份录制。之后先用录制回放：不调模型，几秒到几十秒一条；
-只有回放不过的，才交给 AI。思路参考 agent-qa 的动作缓存，按我们的页面改过：认元素靠可见文字而不是可访问性角色，
-回放时用确定的检查代替模型核对。
+只有回放不过的，才交给 AI。用例（do / expect）是标准答案，录制是从它生成的、可以随时重新生成的缓存：用例一改，录制就作废（`stale`）。
 
-## 文件
+| 路线 | 录制 | 回放用 |
+| --- | --- | --- |
+| 网页、手机网页（H5） | JSON + 同名 `.spec.mjs`（Playwright 代码），见下面「网页的录制（Playwright）」 | Playwright Test |
+| App（含 App 里的网页） | JSON + 同名 `.ad`，见「App 的录制」 | agent-device |
+| 接口 | JSON + 同名 `.hurl`，见「接口的录制」 | 浏览器里按角色发请求 |
+
+网页还有一种旧的录制：整份 JSON 写动作和检查（下面「文件」到「检查」几节），0.7 之前用 ego 录的都是它。它照样能在 Playwright 上回放，不用改；新录制一律用 `.spec.mjs`，旧录制要改、或者 `stale` 了，就换成 `.spec.mjs`。
+
+## 网页的录制（Playwright）
+
+```text
+replays/web/<功能>/02-xxx.json        # 用例、步骤、角色
+replays/web/<功能>/02-xxx.spec.mjs    # 每一步的操作和检查
+```
+
+```json
+{
+  "case": "tests/web/tax-rates/02-group-lifecycle.yaml",
+  "case_hash": "replay.py --hash 生成",
+  "recorded_from": "run 20261205-04-xt（AI 执行）",
+  "role": "settings-user",
+  "driver": "playwright",
+  "script": "02-group-lifecycle.spec.mjs",
+  "url": "/admin/tax_rates",
+  "steps": [{ "id": "s1", "do": "…" }, { "id": "s2", "do": "…" }],
+  "snapshots": [ … ], "cleanup": [ … ], "known_bug": { … },
+  "pending": [{ "step": "s4", "decision": "取消选 product 后单位要不要还原" }],
+  "verified": { "run": "20261205-18-xt", "at": "2026-12-05", "sha": "replay.py --verify 写" }
+}
+```
+
+```js
+// replays/web/tax-rates/02-group-lifecycle.spec.mjs（不用 import 任何包）
+export default async ({ page, step, expect, net, api, snap, name, run, h, cleanup, setup }) => {
+  cleanup("删掉这条录制建的 tax group", async () => { /* 用 api() 查名字、删掉；不管成败都跑 */ });
+  await step("s1", async () => {
+    const m = net.mark();
+    await page.getByRole("button", { name: "New" }).click();
+    const d = page.getByRole("dialog", { name: "Add Tax Rates Option" });
+    await d.getByLabel("Name").fill(name("Group"));
+    await d.getByRole("button", { name: "Add", exact: true }).click();
+    const [r] = await net.wait(m, "/tax_group/add/");
+    expect(r.res.code).toBe(0);
+    await expect(page.getByText("add tax success.")).toBeVisible();
+  });
+};
+```
+
+- 用 `web.py promote --run <id> --test t1 --to replays/web/<功能>/<用例文件名>` 从 AI 执行时的步骤脚本（`runs/<id>/t1.steps/`）生成 JSON 和 `.spec.mjs` 草稿，再把每一步的检查补上：从核对通过的证据里提炼，写成 `expect`。去掉只为探索写的代码。
+  - 用例有 `setup` 的：执行前 `data.py setup … --test t1` 存下的 `t1.setup.json` 里的 id、名字，在起始页和代码的字符串里自动换成引用（`{{p.id}}`、`setup.p.id`）；字符串里写死的「<前缀> <运行编号>」换成 `${name()}`。换不掉的（数字等）会列出来手改。
+  - 核对通过的步骤，草稿里带「候选（自动）」检查，从这一步的证据里生成：执行时脚本返回的值（`expect(returned).toMatchObject(…)`）、预期里写到的接口和看起来会改数据的接口（`net.wait` 后核对状态、返回的 code、请求体）、`--control` 的对照查询和预期里「没有 …」的请求、结束时开着的弹窗。setup 造的值换成引用，带运行编号的名字换成 `name()`，时间、uuid、长 id 换成正则，布局量出来的数（高度、位置）不要。逐条对照用例的预期核对：对的删掉标记留下，会随环境变的删掉或改成 `snap()`，预期里有、候选没有的自己补；还有标记时 `cases.py lint` 报错。这次没过的步骤（待拍板、已知 bug）不生成，只留 TODO：照这次看到的值写就成了把现状当预期。
+  - 待拍板的步骤：`--pending s4,s5` 指定这次没过的；不给就看 `run.json` 里这条用例的步骤结论；`run.json` 还没写时不猜，会提示用 `--pending`。
+- `url`：开始前先打开的页面（相对功能的域名）；可以写 `{{<as>.<字段>}}` 引用 `setup` 造出来的数据，如 `/app/proposal/detail/v2/{{p.id}}`（回放先造数、再打开）；域名、设备按用例的 `target`（`config.yaml` 的 `base`、`device`），角色的登录态见 `executors/playwright/README.md`。
+- 代码拿到的：
+  - `page`：Playwright 的 Page。按角色、文字、label 找元素（`getByRole`、`getByLabel`、`getByText`），弹窗里的先找弹窗；不写 UI 库的类名，非用不可的放进项目的 `helpers.mjs`，用 `h.<名字>()` 调。
+  - `step(编号, async () => {…})`：编号对上 JSON 的 `steps`。每一步至少一个 `expect`。
+  - `expect`：Playwright 的 expect，看得见的用 `await expect(locator).toBeVisible()` / `toHaveText()` / `toHaveValue()` / `toBeChecked()`（会自己等），数据用 `expect(x).toBe()` / `toEqual()` / `toMatchObject()`。
+  - `net`：`net.mark()` 记位置，`await net.wait(m, "/片段/")` 等这之后的请求返回（`{ count: 2 }` 等两个），`net.find(m, "/片段/")` 不等。每项有 `body`（请求体）、`status`、`res`（返回），JSON 都解析好了。「没发请求」：`expect(net.find(m, "/save/")).toHaveLength(0)`，之前先 `await api(…)` 一个查询并 `net.wait` 到它当对照。
+  - `api(url, body, method)`：用这个角色的登录态调接口，返回 JSON；查当前数据、做对照用。
+  - `snap("名字:路径")`：JSON 里 `snapshots` 存的快照（同旧录制，同一次运行只取一次）；环境里会变的值用它，不写死。
+  - `name("…")`：「<前缀> <运行编号> …」，界面上填的名字用它，每次回放不同，清理认得出。
+  - `cleanup(说明, async () => {…})`：不管成败最后都跑，删掉这条录制建的、造数接口删不了的数据。`teardown`（用例里写的类型）和 JSON 的 `cleanup.restore` 也会跑。
+  - `setup`：用例写了 `setup` 的，回放开始前照样按它造数（名字带这次回放的运行编号），造出来的按 `as` 放在这里，如 `setup.p1.name`、`setup.p1.id`；造不出来整条判 `env`。测完和界面上建的一起按 `teardown` 删。
+- 清理认得出名字被改掉的数据：项目造数接口的类型写了 `created(r)` / `deleted(r)`（见 `executors/web/data.mjs` 开头）的，回放里页面发出的「建了 / 删了」请求会按 id 记进账本，`teardown` 时除了按名字前缀找，还按这些 id 删。名字被产品 bug 改掉（不再以前缀开头）的也删得掉。
+- 待拍板的步骤：用例里写了 `conflict`、没写 `bug` 的步骤（预期按需求或通用规则写，代码现在另有做法，等人拍板），在 JSON 的 `pending` 里标出来，这条用例照样能录。这一步的检查照样按用例的预期写，不要改成现状。回放时：
+  - 这一步有检查没过（`expect` 不过；找不到元素不算）：这一步记「待拍板仍在」，**接着跑后面的步骤**（写了 `"stop": true` 的才停，用在失败后页面没法接着操作的步骤）；别的步骤都过，整条判 `pending`。
+  - 写了 `detail_contains` 的，失败信息里要有这一段才算待拍板，对不上照常判 `fail`。一般不写：同一步里还有别的检查、只想让其中一条算待拍板时才写。
+  - 这一步反而过了：整条判 `resolved?`，可能已经按预期改了，AI 确认后告诉用户去掉待拍板。
+  - 拍板之后：确认是 bug 的，用例那一步写 `bug`，录制的 `pending` 换成 `known_bug`；确认不是 bug 的，改用例的预期（录制作废，重新录）。
+  - `decision` 写待拍板的问题一句话（必填）；要写 `detail_contains` 的，先回放一遍看失败信息再写，或者在检查里写自定义的失败信息（`expect(x, "…").toBe(…)`）直接用它。`web.py promote` 会把这次执行没过的 `conflict` 步骤列进 `pending`（见上）。
+- 不用 `page.waitForTimeout` 等时间：等一个看得见的条件或一个请求。
+- 结论：`expect` 不过是 `fail`（`expect.soft` 不过也算）；打不开起始页是 `env`；找不到元素、点不了（等超时、不唯一）是 `miss`；别的错（代码写错）是 `error`；失败那步之后的不再跑（待拍板的步骤除外，见上）。失败的一步留 `<编号>-<步骤>-failed.png`、`<编号>-<步骤>.network.json` 和整条的 `<编号>.trace.zip`（`npx playwright show-trace` 打开，能看每个操作前后的页面）。
+- `cases.py lint` 查：`.spec.mjs` 存在、每一步都有 `step()` 和 `expect`、没有 `waitForTimeout`；`pending` 只能标用例里写了 `conflict`、没写 `bug` 的步骤，`decision` 要写，`detail_contains` 写了就不能还是 TODO；用了 `force: true`、UI 库类名的提醒；预期里引号中的文字没进这一步的代码（`{{run}}` 和 `name()` 对得上的不算）、预期说到请求却没看请求的提醒；和上次提交比少了 `expect`、多了 `toContainText` / `expect.soft`、加了 `known_bug` 或 `pending` 要写 `weaken_note`。
+
+## 旧的网页录制（JSON 动作，0.7 之前）
+
+### 文件
 
 `replays/<平台>/<功能>/<用例文件名>.json`，和 `tests/<平台>/<功能>/<用例文件名>.yaml` 一一对应。
 
@@ -25,11 +100,12 @@
 ```
 
 - `case_hash` 生成：`python3 ~/.claude/skills/qa-agent/scripts/replay.py --hash tests/<平台>/<功能>/<用例>.yaml`。只算 platform、target、role 和每步的 `do` / `expect`，改 `covers`、`basis`、`checklist` 这类标注不会让录制作废。
-- `known_bug`：只给带 `known-bug` 标签的用例写，`step` 是核对已知问题的那一步；`detail_contains` 写预期失败信息里的一段，对不上就仍判 `fail`（防止同一步里别的检查失败被当成已知 bug）。
+- `known_bug`：只给带 `known-bug` 标签的用例写，`step` 是核对已知问题的那一步，这一步检查没过就算「已知 bug 仍在」。`detail_contains` 可选：同一步里还有别的检查、只想让其中一条算已知 bug 时，写预期失败信息里的一段，对不上仍判 `fail`。
+  - bug 记录是这次运行刚发现的（还在 run.json 的 `knowledge.proposals` 里，收尾 `knowledge.py apply` 才建）：用例照样写 `bug`，`cases.py lint` 加 `--run <运行编号>` 就先认，只提醒，不用为了录制提前收尾。
 - `snapshots`：开始前调接口存一份原始数据（存进 run 目录），检查和清理都可以引用它，写法 `名字:路径`，如 `payment:data.result.0.deposit`。路径按接口原样返回的结构写（通常有一层 `data`）。同一条录制在一次运行里只取一次，重跑和 `--verify` 第二轮都用第一次的，不会把改了一半的数据当成原始数据。
 - `cleanup`：目前只支持 `restore`，不管成功失败都会执行：先比对当前数据和快照，不一样才把快照原样写回。快照里没有要还原的路径时，这条录制不跑（`env`）。回放进程超时被结束时，`replay.py` 会单独补做还原，并关掉留下的 TaskSpace。
 
-## 找元素（target）
+### 找元素（target）
 
 只按用户看得见的东西找，必须恰好找到 1 个，否则这一步判 `miss`。不写 UI 库的类名。
 
@@ -44,7 +120,7 @@
 | `"nth": 0` | 多个里按页面顺序取第几个（从 0 开始），只给一行里的分子、分母这类没有别的区分办法的用，**必须同时写 `within`** |
 | `"css": "…"` | 最后手段，尽量不用 |
 
-## 动作（actions）
+### 动作（actions）
 
 | 动作 | 写法 |
 | --- | --- |
@@ -57,7 +133,7 @@
 
 `fill` 和 `check` 的值也可以来自快照：`"value_snapshot": "payment:data.result.0.deposit.value"`，加 `"negate": true` 取反。
 
-## 检查（checks）
+### 检查（checks）
 
 | 检查 | 写法 |
 | --- | --- |
@@ -77,9 +153,10 @@
 ```bash
 python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/payment-settings            # 跑整个目录
 python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/payment-settings --verify   # 连跑两遍，定型用
+python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/product-group-create/06-double-submit.json --no-retry   # 修完只复测这一条
 ```
 
-每条的结论（失败默认重跑一次）：
+每条的结论（失败默认重跑一次区分 `flaky`；命中已知 bug 的不重跑，`--no-retry` 都不重跑）：
 
 | 结论 | 意思 | 谁接手 |
 | --- | --- | --- |
@@ -90,8 +167,12 @@ python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/payment-settings
 | `stale` | 用例文件改过，录制作废 | AI 重新执行这条用例并重新录制 |
 | `known-bug` | 失败在已知 bug 那一步 | 不用处理，结果里注明「已知 bug 仍在」 |
 | `fixed?` | 标了已知 bug 却通过了 | AI 确认 bug 是否已修，修了就更新知识和用例标签 |
-| `env` | 没登录、登错人（和 accounts.local.md 的邮箱对不上）、快照里没有要还原的数据 | 人先处理环境，再重跑 |
-| `error` | 回放器出错、录制写错，或清理失败 | 清理失败时后面的录制不再跑，先人工核对环境 |
+| `pending` | 只在待拍板的步骤上失败，别的步骤都过 | 不用处理，等人拍板 |
+| `resolved?` | 待拍板的步骤通过了 | AI 确认是不是已经按预期改了，告诉用户可以去掉待拍板 |
+| `env` | 没登录、登错人（和 accounts.local.md 的邮箱对不上），且自动登录不了（没配 `login`、没写密码、登录失败）；快照里没有要还原的数据；`setup` 造数失败；前面同类数据清理失败、这条没跑 | 人先处理环境，再重跑 |
+| `error` | 回放器出错、录制写错，或清理失败 | 清理失败时，同一功能目录、用到同类数据的录制不再跑，别的照跑；最后打印要人工核对的 |
+
+没定型的录制（没跑过 `--verify`，或定型后改过 JSON、`.spec.mjs`）回放时在结论后标「（录制没定型）」。
 
 结果写进 `runs/<run-id>/run.json`（`mode: replay`）和 `timing.md`，每一步的截图、请求也在同一个目录。
 
@@ -113,7 +194,7 @@ replays/app/<功能>/01-xxx.ad
   "driver": "agent-device",
   "script": "01-xxx.ad",
   "steps": [{ "id": "s1" }, { "id": "s2" }],
-  "known_bug": { "step": "s2", "record": "app/…/bug-xxx.md", "detail_contains": "…" }
+  "known_bug": { "step": "s2", "record": "app/…/bug-xxx.md" }
 }
 ```
 
@@ -148,11 +229,13 @@ replays/api/<功能>/01-xxx.hurl
 ```
 
 - 用 `api.py promote --run <id> --test t1 --to replays/api/<功能>/<用例文件名>` 从 AI 执行时的 `runs/<id>/t1.hurl` 生成：运行编号换成 `{{run}}`，每一步的预期和断言并排打出来。
-- 回放在 ego 里按角色的 profile 发请求（`executors/http/runner.mjs`），每条前先核对各角色登录的是谁，登错就是 `env`。断言不过、取值取不到是 `fail`；请求没发出去、写法不支持是 `error`。失败那一步之后的不再跑，`# qa-cleanup` 后面的请求会跑（删这条用例建的数据），清理失败记进 `cleanup`，后面的录制不再跑。
+- 回放在浏览器里按角色的登录态发请求（`executors/http/runner.mjs`），每条前先核对各角色登录的是谁，登错就是 `env`。断言不过、取值取不到是 `fail`；请求没发出去、写法不支持是 `error`。失败那一步之后的不再跑，`# qa-cleanup` 后面的请求会跑（删这条用例建的数据），清理失败记进 `cleanup`，后面的录制不再跑。
 - `cases.py lint` 查：`.hurl` 能解析、执行器支持、地址写 `{{base}}`、没写 `Cookie` / `Authorization`、`X-QA-Role` 的角色在账号表里、`# qa-step` 和 steps 对得上、`# qa-cleanup` 在最后；预期里引号中的值没进断言、改数据却没写清理的给提醒；和上次提交比少了断言要写 `weaken_note`。
 
 ## 录制什么时候算定型
 
-新录制或改过的录制，先过 `python3 ~/.claude/skills/qa-agent/scripts/cases.py lint <录制>`，再用 `--verify` 连跑两遍都 `pass` 才算定型，中间不能改任何东西。没定型的不要交给别人用。
+新录制或改过的录制，先过 `python3 ~/.claude/skills/qa-agent/scripts/cases.py lint <录制>`，再用 `--verify` 连跑两遍，中间不能改任何东西。每条录制各自判定：两遍都是 `pass`、都是 `known-bug` 或都是 `pending` 的定型，`replay.py` 在它的 JSON 里写 `verified`（录制的指纹）；别的不定型（去掉 `verified`），修好后单独对它再跑 `--verify`。一批里有一条不稳，不影响别的定型。没定型的不要交给别人用。
+
+能存录制的用例：整条通过的；只在已知 bug（用例写了 `bug`）或待拍板（写了 `conflict`、没写 `bug`）的步骤上失败的。在别的步骤上失败的，先查清楚（修用例、记 bug 或进待拍板）再录。
 
 改录制不能为了让它通过而放宽：少了检查、`exact` 改成包含、加 `any_status` 或 `known_bug`，`cases.py lint` 都会拦下，要先给用户看，用户同意后在录制顶层写 `"weaken_note"`（原因和谁同意的）。

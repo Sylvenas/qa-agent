@@ -33,6 +33,7 @@ TESTS = QA / "tests"
 CHECKLISTS = TESTS / "checklists"
 REPLAYS = QA / "replays"
 MEMORY = QA / "knowledge" / "memory"
+PROPOSED: set[str] = set()  # lint --run 给的那次运行里提了、还没建的知识记录（bug 记录可以先用）
 MAP_NAME = "功能地图.md"
 FIELD_MAP = "字段地图.yaml"   # 页面上有什么，见 docs/scope.md；不是用例
 REQ_DIR = TESTS / "需求"       # 需求清单，见 docs/scope.md；不是用例
@@ -398,7 +399,7 @@ def lint_data(rep, file: str, d: dict, steps: list) -> None:
 
 def lint_mock(rep, file: str, d: dict, case_dir: Path) -> None:
     """mock：只测前端时换成假数据的接口。规则都由 scripts/mock.py rules_of 生成，执行路线按平台分开：
-    Web 用例 → executors/ego/mock.mjs（浏览器里拦截）；App 用例 → scripts/proxy.py（mitmproxy 代理，AI 执行和回放都生效）。"""
+    Web 用例 → executors/web/mock.mjs（浏览器里拦截）；App 用例 → scripts/proxy.py（mitmproxy 代理，AI 执行和回放都生效）。"""
     mocks = d.get("mock")
     if mocks is None:
         return
@@ -462,11 +463,21 @@ def all_case_files() -> list[Path]:
     return sorted(p for p in TESTS.rglob("*.yaml") if not not_a_case(p))
 
 
+def yaml_hint(e: yaml.YAMLError) -> str:
+    """YAML 解析错误换成人话；最常见的是值里有「: 」（如 Unit: Each）没加引号。"""
+    mark = getattr(e, "problem_mark", None)
+    where = f"第 {mark.line + 1} 行" if mark else ""
+    problem = str(getattr(e, "problem", "") or "")
+    if "mapping values are not allowed" in problem:
+        return f"YAML 解析失败（{where}）：这一行的值里有「: 」（冒号加空格，如 Unit: Each），整个值用单引号括起来：expect: '…'（值里本来有单引号的写成两个 ''）"
+    return f"YAML 解析失败（{where}）：{problem or e}"
+
+
 def load_case(path: Path) -> tuple[Case | None, str | None]:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
-        return None, f"YAML 解析失败：{e}"
+        return None, yaml_hint(e)
     if not isinstance(data, dict):
         return None, "文件内容不是一条用例"
     return Case(path, data), None
@@ -664,8 +675,12 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
     if bugs and "known-bug" not in case.tags:
         rep.add(file, "错误", "", "写了 bug 但没带 known-bug 标签")
     for b in bugs:
-        if not (MEMORY / f"{bug_key(b)}.md").exists():
-            rep.add(file, "错误", "", f"bug 记录 {b} 不存在")
+        if (MEMORY / f"{bug_key(b)}.md").exists():
+            continue
+        if bug_key(b) in PROPOSED:  # 这次运行刚发现的：记录在 run.json 的 knowledge.proposals 里，收尾 knowledge.py apply 才建
+            rep.add(file, "提醒", "", f"bug 记录 {b} 还没建：本次运行的 run.json 里提了，收尾跑 knowledge.py apply 时会建")
+        else:
+            rep.add(file, "错误", "", f"bug 记录 {b} 不存在（这次运行刚发现的：先记进 run.json 的 knowledge.proposals，lint 加 --run <运行编号>）")
     case_bugs = {bug_key(b) for b in bugs}
     step_bugs: set[str] = set()
     for i, step in enumerate(case.steps, 1):
@@ -896,11 +911,16 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
     case = rec.get("case")
     if not case or not (QA / case).exists():
         rep.add(file, "错误", "", f"对应的用例 {case} 不存在")
+    if rec.get("pending") and rec.get("driver") != "playwright":
+        rep.add(file, "错误", "", "pending（待拍板的步骤）目前只有网页的 Playwright 录制（.spec.mjs）支持")
     if rec.get("driver") == "agent-device":
         check_device_recording(path, rec, rep, base, untracked)
         return
     if rec.get("driver") == "hurl":
         check_hurl_recording(path, rec, rep, base, untracked)
+        return
+    if rec.get("driver") == "playwright":
+        check_playwright_recording(path, rec, rep, base, untracked)
         return
     for s in rec["steps"]:
         for a in (s.get("actions") or []) if isinstance(s, dict) else []:
@@ -1006,6 +1026,97 @@ def check_device_recording(path: Path, rec: dict, rep: Report, base: str | None,
         old = {}
     if rec.get("known_bug") and not old.get("known_bug"):
         weak.append("加了 known_bug（失败不再算新问题）")
+    report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
+
+
+def check_playwright_recording(path: Path, rec: dict, rep: Report, base: str | None, untracked: list[str]) -> None:
+    """网页录制（Playwright）：JSON 记用例和步骤，操作和检查在同目录的 .spec.mjs 里（每一步一个 step("sN", …)）。"""
+    import re as _re
+    import web
+    file = show(path)
+    script = path.parent / str(rec.get("script") or "")
+    if not rec.get("script") or not script.exists():
+        rep.add(file, "错误", "", f"script 指向的 .spec.mjs 不存在：{rec.get('script')}")
+        return
+    text = script.read_text(encoding="utf-8")
+    if not _re.search(r"export\s+default\s+async", text):
+        rep.add(file, "错误", "", f"{script.name} 要 export default async ({{ page, step, expect, … }}) => {{ … }}")
+    ids = [s.get("id") for s in rec["steps"] if isinstance(s, dict)]
+    blocks = web.spec_steps(text)
+    case_path = QA / str(rec["case"]) if rec.get("case") else None
+    csteps = [x for x in (yaml.safe_load(case_path.read_text(encoding="utf-8")) or {}).get("steps") or [] if isinstance(x, dict)] \
+        if case_path and case_path.is_file() else []
+    for i, sid in enumerate(ids):
+        has_expect = i >= len(csteps) or bool(csteps[i].get("expect"))  # 用例里这一步没有预期（如「记下…」）的不要求检查
+        if sid not in blocks:
+            rep.add(file, "错误", sid, f"{script.name} 里没有 step(\"{sid}\", …)：回放跑不到这一步")
+        elif has_expect and not web.spec_checks(blocks[sid], text):
+            rep.add(file, "错误", sid, f"{script.name} 的 {sid} 没有检查（expect）：回放只会点，判不了对错")
+    if not any(web.spec_checks(b) for b in blocks.values()):
+        rep.add(file, "错误", "", f"{script.name} 一个检查（expect）都没有")
+    for sid in blocks:
+        if sid not in ids:
+            rep.add(file, "错误", sid, f"{script.name} 有 step(\"{sid}\")，录制的 steps 里没有")
+    marks = [n for n, line in enumerate(text.splitlines(), 1) if "候选（自动）" in line]
+    if marks:
+        rep.add(file, "错误", "", f"{script.name} 还有 {len(marks)} 处「候选（自动）」（第 {'、'.join(map(str, marks[:8]))}{' 等' if len(marks) > 8 else ''} 行）："
+                "promote 生成的检查要逐条对照用例的预期核对，对的删掉标记，不对的删掉或改")
+    for n, line in enumerate(text.splitlines(), 1):
+        if "waitForTimeout(" in line:
+            rep.add(file, "错误", "", f"{script.name} 第 {n} 行只等时间（waitForTimeout）：改成等一个看得到的条件（expect(…).toBeVisible()、net.wait）")
+        if _re.search(r"force:\s*true", line):
+            rep.add(file, "提醒", "", f"{script.name} 第 {n} 行用了 force: true（跳过可点检查）：确认是动画、遮挡这类没法等的情况，最好挪进项目的 helpers")
+        if _re.search(r"[\"'`][^\"'`]*\.(ant|el|mui|chakra)-[a-z]", line):
+            rep.add(file, "提醒", "", f"{script.name} 第 {n} 行用了 UI 库的类名：尽量按角色、文字、label 找；非用不可的挪进项目的 helpers")
+    kb = rec.get("known_bug")
+    if kb and kb.get("step") not in ids:
+        rep.add(file, "错误", "", f"known_bug.step {kb.get('step')} 不在 steps 里")
+    if kb and "TODO" in str(kb.get("detail_contains") or ""):
+        rep.add(file, "错误", kb.get("step") or "", "known_bug.detail_contains 还是 TODO：写预期失败信息里的一段，或者删掉（这一步任何检查没过都算命中）")
+    # 待拍板的步骤：只能是用例里写了 conflict、没写 bug 的（不能拿它放过别的失败）
+    for pd in rec.get("pending") or []:
+        sid = pd.get("step") if isinstance(pd, dict) else None
+        if sid not in ids:
+            rep.add(file, "错误", "", f"pending 里的步骤 {sid} 不在 steps 里")
+            continue
+        cs = csteps[ids.index(sid)] if ids.index(sid) < len(csteps) else {}
+        if not cs.get("conflict") or cs.get("bug"):
+            rep.add(file, "错误", sid, "pending 只能标用例里写了 conflict、没写 bug 的步骤（待拍板）；确认是 bug 的用 known_bug，别的失败不能这样放过")
+        if not pd.get("decision") or "TODO" in str(pd.get("decision")):
+            rep.add(file, "错误", sid, "pending 的 decision 还没写（待拍板的问题一句话）")
+        if "TODO" in str(pd.get("detail_contains") or ""):  # 可选：不写时这一步任何检查没过都算待拍板
+            rep.add(file, "错误", sid, "pending 的 detail_contains 还是 TODO：写预期失败信息里的一段，或者删掉（这一步任何检查没过都算待拍板）")
+    if kb and kb.get("step") in {pd.get("step") for pd in rec.get("pending") or [] if isinstance(pd, dict)}:
+        rep.add(file, "错误", kb.get("step"), "同一步不能既是 known_bug 又是 pending")
+    for i, sid in enumerate(ids):
+        if i < len(csteps) and sid in blocks:
+            for gap in web.spec_gaps(csteps[i].get("expect"), blocks[sid], text):
+                rep.add(file, "提醒", sid, gap)
+    if not base:
+        return
+    old_json, old_spec = base_text(path, base), base_text(script, base)
+    if old_json is None:
+        untracked.append(file)
+        return
+    weak = []
+    if old_spec is not None:
+        no, nn = len(web.spec_checks(old_spec, old_spec)), len(web.spec_checks(text, text))
+        if nn < no:
+            weak.append(f"{script.name} 少了 {no - nn} 个检查")
+        elif set(web.spec_checks(old_spec)) - set(web.spec_checks(text)):
+            rep.add(file, "提醒", "", f"{script.name} 改了检查的内容，确认没有放宽")
+        for label, needle in (("改成了包含匹配", "toContainText("), ("改成了软检查（失败不停）", "expect.soft(")):
+            if text.count(needle) > old_spec.count(needle):
+                weak.append(f"{label}（{needle} 多了 {text.count(needle) - old_spec.count(needle)} 处）")
+    try:
+        old = json.loads(old_json)
+    except json.JSONDecodeError:
+        old = {}
+    if rec.get("known_bug") and not old.get("known_bug"):
+        weak.append("加了 known_bug（失败不再算新问题）")
+    new_pending = {p.get("step") for p in rec.get("pending") or [] if isinstance(p, dict)} - {p.get("step") for p in old.get("pending") or [] if isinstance(p, dict)}
+    if new_pending:
+        weak.append(f"加了 pending {'、'.join(sorted(map(str, new_pending)))}（待拍板的步骤失败不再算回归）")
     report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
 
 
@@ -1406,6 +1517,16 @@ def cmd_lint(args) -> int:
         return 2
     rep = Report()
     untracked: list[str] = []
+    if args.run:
+        rj = resolve(args.run)
+        rj = rj / "run.json" if rj.is_dir() else rj
+        if not rj.exists() and (QA / "runs" / args.run / "run.json").exists():
+            rj = QA / "runs" / args.run / "run.json"
+        try:
+            know = json.loads(rj.read_text(encoding="utf-8")).get("knowledge") or {}
+            PROPOSED.update(bug_key(x["path"]) for x in know.get("proposals") or [] if isinstance(x, dict) and isinstance(x.get("path"), str))
+        except (OSError, json.JSONDecodeError):
+            print(f"--run {args.run}：读不到 run.json，不认这次运行提的记录")
     case_files, rec_files = collect(args.paths)
     all_cases: list[Case] = []
     for p in all_case_files():
@@ -1413,6 +1534,7 @@ def cmd_lint(args) -> int:
         if c:
             all_cases.append(c)
     focus_cases: list[Case] = []
+    bad_yaml = 0
     for p in case_files:
         if not p.exists():
             rep.add(show(p), "错误", "", "文件不存在")
@@ -1420,6 +1542,7 @@ def cmd_lint(args) -> int:
         c, err = load_case(p)
         if err:
             rep.add(show(p), "错误", "", err)
+            bad_yaml += 1
             continue
         focus_cases.append(c)
         check_case(c, rep, args.base, untracked)
@@ -1438,7 +1561,7 @@ def cmd_lint(args) -> int:
 
     rep.print()
     n_e, n_w = rep.errors(), rep.warnings()
-    print(f"\n检查了 {len(focus_cases)} 条用例、{len(rec_files)} 份录制：错误 {n_e}，提醒 {n_w}")
+    print(f"\n检查了 {len(case_files)} 条用例" + (f"（{bad_yaml} 条读不出来，见上面的错误）" if bad_yaml else "") + f"、{len(rec_files)} 份录制：错误 {n_e}，提醒 {n_w}")
     if untracked:
         print(f"{len(untracked)} 个文件在 {args.base} 里还没有，不比较改弱")
     for platform, target in sorted({(c.platform, c.target) for c in focus_cases}):
@@ -1454,7 +1577,7 @@ def main() -> int:
     p = sub.add_parser("lint", help="写入前检查用例和录制")
     p.add_argument("paths", nargs="*", help="用例、录制或目录；不写就查全部")
     p.add_argument("--from", dest="req", action="append", help="需求文件，检查里面的值有没有进 expect（可写多次）")
-    p.add_argument("--run", help="runs/<id>：not_covered 里说明过的需求值不算漏")
+    p.add_argument("--run", help="runs/<id>：not_covered 里说明过的需求值不算漏；knowledge.proposals 里提了、还没建的 bug 记录先认")
     p.add_argument("--base", default="HEAD", help="和哪个 git 版本比是否改弱（默认 HEAD；写 none 不比）")
     p.set_defaults(func=cmd_lint)
     p = sub.add_parser("coverage", help="功能地图的覆盖情况")

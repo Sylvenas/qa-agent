@@ -6,8 +6,10 @@
 | `cases.py` | 可用 | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`），用法见 `docs/tests.md` |
 | `knowledge.py` | 可用 | 知识库的选取、按运行结果沉淀、人工确认、过期检测，用法见 `docs/knowledge.md` |
 | `replay.py` | 可用 | 按录制回放，结果写进 `runs/<id>/run.json`（`mode: replay`），用法见 `docs/replays.md` |
-| `device.py` | 可用 | App 用例用 agent-device 执行时：检查设备（`check`）、开会话（`open`）、每步取证（`begin` / `end`）、关会话（`close`）、存成录制（`promote`），用法见 `executors/agent-device/README.md` |
-| `api.py` | 可用 | 接口用例：`check`（doctor.py 也调）、`run`（按 `.hurl` 在 ego 里发请求、每步留证据）、`promote`（存成录制）、`vars`（能用的变量）；用法见 `executors/http/README.md` |
+| `device.py` | 可用 | App 用例用 agent-device 执行时：检查设备（`check`）、用测试账号登录 App（`login`）、开会话（`open`）、每步取证（`begin` / `end`）、关会话（`close`）、存成录制（`promote`），用法见 `executors/agent-device/README.md` |
+| `web.py` | 可用 | 网页（含 H5）：AI 执行时开浏览器会话（`open`）、每步执行并取证（`step`）、只执行（`run`）、关会话（`close`）、核对登录态（`auth`）、从步骤脚本生成录制草稿（`promote`）；`replay.py` 用它回放 `.spec.mjs` 录制。用法见 `executors/playwright/README.md` |
+| `api.py` | 可用 | 接口用例：`check`（doctor.py 也调）、`run`（按 `.hurl` 在浏览器里按角色发请求、每步留证据）、`promote`（存成录制）、`vars`（能用的变量）；用法见 `executors/http/README.md` |
+| `accounts.py` | 可用 | 读测试账号表 `knowledge/accounts.local.md`：`list` 看每个角色的账号、能不能自动登录、用来做什么、限制（不打印密码）；`_secret` 只给登录脚本用 |
 | `proxy.py` | 可用 | App 用例的请求代理（mitmproxy）：只代理 `agent_device.proxy.hosts`，留 WebView 请求的证据、换 App 用例的假数据。`device.py open` / `close` 和回放自动起停；手动只用 `status`（在不在跑、Mac 的代理设置）和 `stop`（中途崩了时还原） |
 | `report.py` | 可用 | 从 `run.json` 生成给人看的 `runs/<id>/报告.md`；AI 要写进 run.json 的字段见 `docs/report-template.md` |
 

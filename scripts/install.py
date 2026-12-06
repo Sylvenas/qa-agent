@@ -2,13 +2,13 @@
 """装 qa-agent（给 agent 跑的，重复跑也不会出错）。在克隆下来的引擎目录里：
 
   python3 scripts/install.py                       装依赖、挂成 Claude Code 的 skill、检查可选工具
-  python3 scripts/install.py --allow-permissions   另外把 qa-agent 的脚本和 ego-browser 加进 Claude Code 的允许列表（先征得用户同意）
+  python3 scripts/install.py --allow-permissions   另外把 qa-agent 的脚本加进 Claude Code 的允许列表（先征得用户同意）
 
 做的事：
   1. 检查 Python（3.9+）、git。
   2. 没有 PyYAML 就装（pip --user）。
   3. 把引擎挂到 ~/.claude/skills/qa-agent（引擎本来就在那里就跳过；那里已有别的目录就停下，不覆盖）。
-  4. 检查 ego-browser（只有网页测试要用，没有不算失败，只提醒下载地址）。
+  4. 装网页测试用的 Playwright 和 Chromium（在 executors/playwright/ 里 npm install；没有 Node 只提醒，不算失败）。
   5. --allow-permissions 时改 ~/.claude/settings.json 的 permissions.allow，改之前先备份。
 最后打印一行 QA_INSTALL_RESULT <JSON>，agent 按它告诉用户结果。
 """
@@ -25,12 +25,9 @@ from pathlib import Path
 ENGINE = Path(__file__).resolve().parent.parent
 LINK = Path.home() / ".claude" / "skills" / "qa-agent"
 SETTINGS = Path.home() / ".claude" / "settings.json"
-EGO_URL = "https://lite.ego.app/"
 PERMISSIONS = [
     "Bash(python3 ~/.claude/skills/qa-agent/scripts/*)",
     "Bash(python3 ~/.claude/skills/qa-agent/scripts/:*)",
-    "Bash(ego-browser *)",
-    "Bash(ego-browser:*)",
 ]
 
 
@@ -41,7 +38,7 @@ def have_yaml() -> bool:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--allow-permissions", action="store_true", help="把 qa-agent 和 ego-browser 的命令加进 Claude Code 的允许列表")
+    ap.add_argument("--allow-permissions", action="store_true", help="把 qa-agent 的脚本加进 Claude Code 的允许列表")
     a = ap.parse_args()
     done, warn, fail = [], [], []
 
@@ -80,16 +77,20 @@ def main() -> None:
     except OSError as e:
         fail.append(f"挂 skill 失败：{e}")
 
-    ego = shutil.which("ego-browser")
-    if ego:
-        r = subprocess.run(["ego-browser", "skill"], capture_output=True, text=True, timeout=120)
-        head = (r.stdout + r.stderr).strip().splitlines()[:1]
-        if r.returncode == 0 and head and "ego-browser" in head[0]:
-            done.append(f"ego-browser 可用（{head[0][:80]}）")
-        else:
-            warn.append(f"ego-browser 在，但 `ego-browser skill` 不正常，可能版本太旧：跑 `ego-browser upgrade`，或到 {EGO_URL} 重装")
+    pw = ENGINE / "executors" / "playwright"
+    if not shutil.which("node") or not shutil.which("npm"):
+        warn.append("没有 Node.js：网页测试（Playwright）要 Node 18 以上，装好（如 brew install node）后重跑本脚本；只测 App、接口的不用")
     else:
-        warn.append(f"没有 ego-browser：只有做网页测试才需要，到时候到 {EGO_URL} 下载 ego lite，装好按它的引导走一遍")
+        if not (pw / "node_modules" / "@playwright" / "test" / "cli.js").exists():
+            r = subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=str(pw), capture_output=True, text=True, timeout=900)
+            if r.returncode != 0:
+                fail.append(f"装 Playwright 失败：{(r.stderr or r.stdout).strip()[-300:]}；手动跑 cd {pw} && npm install")
+        if (pw / "node_modules" / "@playwright" / "test" / "cli.js").exists():
+            r = subprocess.run(["npx", "playwright", "install", "chromium"], cwd=str(pw), capture_output=True, text=True, timeout=1800)
+            if r.returncode == 0:
+                done.append("Playwright 和 Chromium 已装（网页测试用）")
+            else:
+                fail.append(f"装 Chromium 失败：{(r.stderr or r.stdout).strip()[-300:]}；手动跑 cd {pw} && npx playwright install chromium")
 
     if a.allow_permissions:
         try:
@@ -104,7 +105,7 @@ def main() -> None:
                 SETTINGS.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 done.append(f"加进允许列表：{'、'.join(added)}（原文件备份在 {SETTINGS.with_suffix('.json.qa-agent.bak')}）")
             else:
-                done.append("允许列表里已经有 qa-agent 和 ego-browser")
+                done.append("允许列表里已经有 qa-agent 的脚本")
         except (OSError, json.JSONDecodeError) as e:
             fail.append(f"改 {SETTINGS} 失败：{e}")
 

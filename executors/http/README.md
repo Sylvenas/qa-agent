@@ -1,12 +1,12 @@
 # http（接口路线）
 
-直接测测试环境的接口：请求和断言用 [Hurl](https://hurl.dev) 的写法写在 `.hurl` 里，在 ego 里按角色的 profile 发（`page.fetch`），登录态不出浏览器；断言、取值由 `runner.mjs` 判。和 Web、App 是三条独立的路线，不混用：接口用例只测接口本身，不经过页面。
+直接测测试环境的接口：请求和断言用 [Hurl](https://hurl.dev) 的写法写在 `.hurl` 里，在浏览器里按角色的登录态发（Playwright，`page.fetch`；旧做法是 ego 的 profile）；断言、取值由 `runner.mjs` 判。和 Web、App 是三条独立的路线，不混用：接口用例只测接口本身，不经过页面。
 
-为什么不直接用 Hurl 跑：ego 不允许把 cookie 读出浏览器，Hurl 拿不到登录态。所以只借 Hurl 的写法（社区通用、AI 好读好写、`hurlfmt` 能解析），执行器在 ego 里实现常用的部分。
+为什么不直接用 Hurl 跑：登录态由引擎按角色管（自动登录、核对是谁、几个角色同时在线），请求要带上它；所以只借 Hurl 的写法（社区通用、AI 好读好写、`hurlfmt` 能解析），执行器在浏览器里实现常用的部分。
 
 ## 准备
 
-- 装 Hurl（要它的 `hurlfmt` 解析 `.hurl`）：`brew install hurl`。还要 ego lite。
+- 装 Hurl（要它的 `hurlfmt` 解析 `.hurl`）：`brew install hurl`。还要 Playwright（`install.py` 装，见 `executors/playwright/README.md`）。
 - 项目 `config.yaml`：
 
   ```yaml
@@ -20,8 +20,8 @@
       platform: api
   ```
 
-- 账号：用例的 `role` 和请求里 `X-QA-Role` 的角色，都按 `knowledge/accounts.local.md` 找 ego profile，跑之前用 `identity` 核对登录的是谁，登错人就停（`env`）。权限测试要按「角色 × 接口」准备齐账号：拥有者、同 Org 没权限的成员、别的 Org 的人；不登录写 `none`，不用账号。
-- `doctor.py` 会查 Hurl、ego-browser、接口地址（`api.py check`）。
+- 账号：用例的 `role` 和请求里 `X-QA-Role` 的角色，都按 `knowledge/accounts.local.md` 找账号，用这个角色的登录态（`.auth/<角色>.json`），跑之前用 `identity` 核对登录的是谁；配了 `login` 的，没登录、登错人时自动登录或切换，还不行才停（`env`）。几个角色各开一个浏览器上下文，可以同时在线。权限测试要按「角色 × 接口」准备齐账号：拥有者、同 Org 没权限的成员、别的 Org 的人；不登录写 `none`，不用账号。
+- `doctor.py` 会查 Hurl、Playwright、接口地址（`api.py check`）。
 
 ## 写用例
 

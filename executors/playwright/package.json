@@ -1,0 +1,10 @@
+{
+  "name": "qa-agent-playwright",
+  "private": true,
+  "description": "qa-agent 的网页执行工具：Playwright（AI 执行、回放、造数、接口路线共用）",
+  "type": "module",
+  "dependencies": {
+    "@playwright/test": "1.65.2",
+    "playwright": "1.65.2"
+  }
+}

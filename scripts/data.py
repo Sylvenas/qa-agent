@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""测试数据的造和清（命令行）。通用部分在引擎的 executors/ego/data.mjs，每类数据怎么造、查、删在项目的造数接口
-（config.yaml 的 data.adapter）。这里生成作业交给 ego-browser，用角色对应 profile 的登录态。在项目目录里跑：
+"""测试数据的造和清（命令行）。通用部分在引擎的 executors/web/data.mjs，每类数据怎么造、查、删在项目的造数接口
+（config.yaml 的 data.adapter）。这里生成作业交给网页的执行工具（默认 Playwright），用角色的登录态。在项目目录里跑：
 
   python3 ~/.claude/skills/qa-agent/scripts/data.py setup <用例.yaml> --run <id> [--test t1]   按用例的 setup 造数据，打印造出来的（as → 编号、名字）
   python3 ~/.claude/skills/qa-agent/scripts/data.py teardown <用例.yaml> --run <id>            删掉本次运行造的、用例 teardown 和 setup 列出的那几类数据
+                                                                                         带 --test t1 只删账本里记在 t1 名下的（几条用例先一起造数、再逐条清理时用），
+                                                                                         认不出是谁的留给最后不带 --test 的那次
   python3 ~/.claude/skills/qa-agent/scripts/data.py teardown --kinds <类型,类型> --run <id>
   python3 ~/.claude/skills/qa-agent/scripts/data.py sweep [--dry-run]                          兜底清扫：自己造的（运行编号里是自己的标识）、运行日期早于今天的测试数据
   python3 ~/.claude/skills/qa-agent/scripts/data.py find <类型> <关键字>
@@ -26,10 +28,10 @@ except ImportError:
     sys.exit("需要 PyYAML：python3 -m pip install pyyaml")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from replay import QA, account_for, ego, profile_id  # noqa: E402
+from replay import QA, browser_job, login_fields, role_ids  # noqa: E402
 import qa_common  # noqa: E402
 
-RUNTIME = qa_common.ENGINE / "executors" / "ego" / "data.mjs"
+RUNTIME = qa_common.ENGINE / "executors" / "web" / "data.mjs"
 
 
 def case_of(path: str) -> dict:
@@ -117,11 +119,11 @@ def main() -> None:
 
     run_dir.mkdir(parents=True, exist_ok=True)
     job["runDir"] = str(run_dir)
-    name, email = account_for(role)
-    job["profileId"], job["expectEmail"] = profile_id(name), email
-    res = ego(run_dir, f"data-{a.cmd}-{dt.datetime.now():%H%M%S}", "cli", job, a.timeout, runtime=RUNTIME)
+    job["profileId"], job["expectEmail"] = role_ids(role)
+    job.update(login_fields(cfg, role))
+    res = browser_job(run_dir, f"data-{a.cmd}-{dt.datetime.now():%H%M%S}", "cli", job, a.timeout, runtime=RUNTIME)
     if res is None:
-        sys.exit(f"ego 没有返回结果，日志在 {run_dir / '.jobs'}")
+        sys.exit(f"浏览器没有返回结果，日志在 {run_dir / '.jobs'}")
     print(json.dumps(res, ensure_ascii=False, indent=2))
     failed = not res.get("ok") or res.get("failed") or res.get("left")
     sys.exit(1 if failed else 0)

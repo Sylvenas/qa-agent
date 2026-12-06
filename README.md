@@ -11,11 +11,11 @@
 
 ```bash
 git clone https://github.com/Sylvenas/qa-agent.git ~/Developer/qa-agent
-python3 ~/Developer/qa-agent/scripts/install.py        # 装 PyYAML、挂到 ~/.claude/skills/qa-agent、检查 ego
+python3 ~/Developer/qa-agent/scripts/install.py        # 装 PyYAML、挂到 ~/.claude/skills/qa-agent、装 Playwright 和 Chromium
 python3 ~/.claude/skills/qa-agent/scripts/doctor.py    # 自检；在项目目录里跑还会检查项目
 ```
 
-网页测试要用 [ego lite](https://lite.ego.app/)（`ego-browser skill` 能打印用法就是装好了），只测 App、接口的可以不装。iOS App 用 [agent-device](https://github.com/callstack/agent-device)（`npm install -g agent-device`，要 Xcode），App 里网页的请求证据和 mock 还要 [mitmproxy](https://mitmproxy.org/)（`brew install mitmproxy`），见 `executors/agent-device/README.md`。接口用例要 [Hurl](https://hurl.dev)（`brew install hurl`，用它的写法和 `hurlfmt`），请求在 ego 里发，见 `executors/http/README.md`。Node 脚本都在 ego 的 Node 进程里跑，不需要另装 Node 依赖。更新：`git pull` 后看 [`CHANGELOG.md`](CHANGELOG.md)。
+网页测试（含手机网页 H5）用 [Playwright](https://playwright.dev)，要 Node.js 18 以上，`install.py` 会在 `executors/playwright/` 里装好它和 Chromium，见 `executors/playwright/README.md`；只测 App 的可以不装。iOS App 用 [agent-device](https://github.com/callstack/agent-device)（`npm install -g agent-device`，要 Xcode），App 里网页的请求证据和 mock 还要 [mitmproxy](https://mitmproxy.org/)（`brew install mitmproxy`），见 `executors/agent-device/README.md`。接口用例要 [Hurl](https://hurl.dev)（`brew install hurl`，用它的写法和 `hurlfmt`），请求在浏览器里按角色发，见 `executors/http/README.md`。更新：`git pull` 后看 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 两层
 
@@ -49,7 +49,7 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 1. 在项目目录里：`doctor.py` 没有 ❌；读 `.qa-agent/README.md`、`config.yaml`、`knowledge/accounts.local.md`、`knowledge/data.local.md`；`qa.py env` 拿配置；`knowledge.py select --platform <平台> --page <页面>`，把它输出的规则和记录带进整个运行。
 2. `data.py sweep` 清掉以前运行没删掉的测试数据。定范围：按 `docs/scope.md` 列字段地图（回归）或需求清单（新需求），`scope.py draw` 出范围图给人确认。选用例：有代码改动时用 `cases.py scope` 按功能地图挑；缺的用例按 `docs/tests.md`「写用例的顺序」补写，`cases.py lint` 没有错误才执行。按 `platform` 找执行工具，按 `role` 找账号。
 3. 有录制的先回放：`replay.py replays/<平台>/<功能>`，不调模型。只有没有录制、或回放结论不是 `pass` / `known-bug` 的用例，才由 AI 按步骤执行（怎么接手见 `docs/replays.md`）。
-4. 用例有 `setup` 的先用 `data.py setup` 造好数据；Web 用例有 `mock` 的先 `mock.py rules` 生成拦截规则，每一步用 `executors/ego/evidence.mjs` 留证据；App 用例用 `device.py` 开会话、每步取证，`mock` 由它起的 mitmproxy 代理换上。证据写进 `runs/<run-id>/`；用例结束跑 `data.py teardown`，失败了也要跑。
+4. 用例有 `setup` 的先用 `data.py setup` 造好数据；网页用例用 `web.py` 开浏览器会话、每步取证，有 `mock` 的先 `mock.py rules` 生成拦截规则、开会话时带上；App 用例用 `device.py` 开会话、每步取证，`mock` 由它起的 mitmproxy 代理换上。证据写进 `runs/<run-id>/`；用例结束跑 `data.py teardown`，失败了也要跑。
 5. 另起一个 agent，只看证据核对每一步的 `expect`，每条都要给「通过」或「不通过」；给不出确定结论的，是用例没写好，改写后重测。
 6. 失败分类：真 bug / 用例问题 / 环境或数据问题 / 工具不稳定。看失败那一步：写了 `bug` 的算已知问题；只有 `conflict` 没有 `bug` 的进「待拍板」；只有「现状」依据的报「行为变了」。
 7. 写 `run.json`，`scope.py draw --result` 出结果图，再用 `report.py` 生成给人看的 `报告.md`（写法见 `docs/report-template.md`；回放会自动生成）。
@@ -60,28 +60,36 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 
 | 脚本 | 做什么 |
 | --- | --- |
-| `install.py` | 装依赖、挂成 skill、检查 ego；`--allow-permissions` 加允许列表 |
-| `doctor.py` | 自检：引擎、工具、当前项目缺什么；`--login` 用 ego 核对每个角色的登录态 |
+| `install.py` | 装依赖（PyYAML、Playwright 和 Chromium）、挂成 skill；`--allow-permissions` 加允许列表 |
+| `doctor.py` | 自检：引擎、工具、当前项目缺什么；`--login` 核对每个角色的登录态（配了自动登录的顺手登好） |
+| `accounts.py` | `list` 看每个角色的账号、能不能自动登录、用来做什么（不打印密码） |
 | `init.py` | 新项目建 `.qa-agent/`；`--upgrade` 升级格式；`--check` 看版本 |
-| `qa.py` | `env` 打印给 ego 脚本用的配置；`run-id` 领运行编号 |
+| `qa.py` | `env` 打印项目配置（地址、域名、登录核对、造数）；`run-id` 领运行编号 |
+| `web.py` | 网页：开浏览器会话、每步取证（`open` / `step` / `run` / `close`）、核对登录态（`auth`）、生成录制草稿（`promote`）、回放 Playwright 录制 |
 | `scope.py` | 定范围：检查字段地图和需求清单、和代码改动对账（`check`），画范围图和结果图（`draw`） |
 | `cases.py` | 用例写入前检查（`lint`）、功能地图覆盖（`coverage`）、按代码改动挑用例（`scope`） |
 | `knowledge.py` | 知识库的选取、按运行结果沉淀、人工确认、过期检测 |
 | `replay.py` | 按录制回放（网页、App） |
 | `device.py` | App 用例用 agent-device 执行时的会话和取证 |
 | `report.py` | 从 `run.json` 生成 `报告.md` |
-| `data.py` | 造数和清理（通用部分在 `executors/ego/data.mjs`，每类数据怎么造在项目的 `data/adapter.mjs`） |
+| `data.py` | 造数和清理（通用部分在 `executors/web/data.mjs`，每类数据怎么造在项目的 `data/adapter.mjs`） |
 | `mock.py` | 只测前端时的接口假数据：从真实证据存、按用例生成规则、和真实返回比字段 |
-| `api.py` | 接口用例：按 Hurl 写法的 `.hurl` 在 ego 里按角色发请求、取证、存成录制 |
+| `api.py` | 接口用例：按 Hurl 写法的 `.hurl` 在浏览器里按角色发请求、取证、存成录制 |
 | `proxy.py` | App 用例的请求代理（mitmproxy）：WebView 请求的证据、App 用例的 mock；由 `device.py` 和回放自动起停，手动只用 `status` / `stop` |
 
 ## 执行工具
 
 | 目录 | 状态 |
 | --- | --- |
-| `executors/ego/` | Web：取证（`evidence.mjs`）、回放运行时、造数、接口假数据 |
+| `executors/playwright/` | 网页（含 H5）的执行工具：浏览器、角色的登录态、AI 执行的会话、回放 `.spec.mjs` 录制 |
+| `executors/web/` | 网页的通用部分：取证（`evidence.mjs`）、旧 JSON 录制的回放、造数、接口假数据 |
+| `executors/ego/` | 旧的网页执行工具（`executors.web: ego` 时才用，不再维护） |
 | `executors/http/` | 接口：执行器（`runner.mjs`，Hurl 写法的断言和取值）、写法和权限矩阵 |
 | `executors/agent-device/` | iOS App 和 App 里的网页（WebView）：会话、取证（`scripts/device.py`）、mitmproxy 代理的插件（`proxy_addon.py`，证据和 mock）、`.ad` 录制回放 |
 | `executors/http/` | 接口测试：规划中 |
 
 项目专用的执行工具（比如某个 App 自己的 MCP）放项目的 `.qa-agent/executors/<名字>/`。
+
+## 改引擎
+
+改了 `scripts/`、`executors/` 之后先跑 `python3 tests/run.py`（约 40 秒），见 `tests/README.md`。

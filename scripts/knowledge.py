@@ -292,6 +292,10 @@ def cmd_select(args, mem: Path) -> None:
         print("\n".join(l for l in p.read_text(encoding="utf-8").splitlines() if l.startswith("- ")))
     groups: dict[str, list[Record]] = {"active": [], "candidate": []}
     skipped = 0
+    # 写了 tool 的记录（如 tool: ego）只适用于那个执行工具：网页现在用的不是它，就不带上
+    tool = qa_common.web_executor(qa_common.config(QA)) if args.platform == "web" else None
+    other_tool = [r for r in recs if tool and r.meta.get("tool") and r.meta.get("tool") != tool]
+    recs = [r for r in recs if r not in other_tool]
     for r in recs:
         st = r.derived_status()
         if st in groups:
@@ -313,6 +317,8 @@ def cmd_select(args, mem: Path) -> None:
             print(r.body.strip() + "\n")
     if skipped:
         print(f"\n（另有 {skipped} 条已替换或作废的记录，不带上）")
+    if other_tool:
+        print(f"（另有 {len(other_tool)} 条只适用于别的执行工具（{'、'.join(sorted({str(r.meta.get('tool')) for r in other_tool}))}），现在网页用 {tool}，不带上）")
 
 
 def check_run(run: dict, mem: Path) -> None:
@@ -345,7 +351,7 @@ def check_run(run: dict, mem: Path) -> None:
         if rel in seen:
             fail(f"同一次运行里两条 proposal 的 path 相同：{rel}")
         seen.add(rel)
-        if (mem / rel).exists():
+        if (mem / rel).exists() and not proposed_by(mem, rel, run.get("id")):
             fail(f"新记录已存在：{rel}（要改已有记录，写一条新记录并在 supersedes 里替换它）")
         if pr.get("kind") not in KINDS:
             fail(f"proposal 的 kind 只能是 {'/'.join(KINDS)}：{rel}")
@@ -357,6 +363,14 @@ def check_run(run: dict, mem: Path) -> None:
         sup = pr.get("supersedes")
         if sup is not None and (not isinstance(sup, str) or sup == rel):
             fail(f"proposal 的 supersedes 不能指向它自己：{rel}")
+
+
+def proposed_by(mem: Path, rel: str, run_id: str | None) -> bool:
+    """这条记录是不是就是这次运行建的（同一份 run.json 再 apply 一次时跳过，不报错）。"""
+    try:
+        return any(e.result == "proposed" and e.run == run_id for e in load_record(mem, rel).log)
+    except SystemExit:
+        return False
 
 
 def run_json_of(raw: str) -> Path:
@@ -412,6 +426,9 @@ def cmd_apply(args, mem: Path) -> None:
 
     for pr in know.get("proposals") or []:
         rel = pr["path"]
+        if (mem / rel).exists():  # check_run 已确认是这次运行建的：再 apply 一次，跳过
+            changes.append(f"{rel}：run {run_id} 已经建过，跳过")
+            continue
         rec = Record(mem / rel, rel, {"kind": pr["kind"], "status": "candidate", "anchors": pr.get("anchors") or [],
                                       "confirmed": 0, "contradicted": 0,
                                       "source": f"run {run_id}" + (f" 步骤 {pr['step']}" if pr.get("step") else ""),

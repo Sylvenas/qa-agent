@@ -34,10 +34,11 @@ VERDICT = {
     "miss": "回放找不到目标", "error": "出错", "env": "环境问题", "stale": "录制过期",
     "flaky": "不稳定", "known-bug": "已知 bug 仍在", "fixed?": "已知 bug 可能已修",
     "decision": "待拍板", "changed": "行为变了",
+    "pending": "待拍板仍在", "resolved?": "待拍板的那步过了",
 }
 # 头条的计数：没列出的结论都算「失败」
 BUCKET = {"pass": "通过", "decision": "待拍板", "blocked": "卡住", "env": "卡住", "untested": "未测",
-          "known-bug": "已知 bug 仍在", "changed": "行为变了"}
+          "known-bug": "已知 bug 仍在", "changed": "行为变了", "pending": "待拍板", "resolved?": "待拍板"}
 STEP_ID = re.compile(r"^s(\d+)$")
 STEP_REF = re.compile(r"^(.+?)-(s(\d+)\w*)$")  # 问题、待拍板里引用的步骤：t3-s7
 TAKEOVER = {
@@ -46,6 +47,7 @@ TAKEOVER = {
     "stale": "用例改过，AI 重新执行并录制",
     "flaky": "录制不稳，AI 修录制",
     "fixed?": "AI 确认已知 bug 是否已修",
+    "resolved?": "AI 确认待拍板的那步是不是已经按预期改了，告诉用户可以去掉待拍板",
     "error": "先看出错原因（录制写错 / 回放器问题 / 清理失败）",
     "env": "人先处理环境（登录、账号、数据），再重跑",
 }
@@ -94,6 +96,25 @@ def judge(t: dict, mode: str) -> str:
     return next((k for k in ("fail", "changed", "decision", "known-bug") if k in kinds), v)
 
 
+def replay_decisions(tests: list[dict]) -> list[dict]:
+    """回放：待拍板仍在的每一步一条，问题取录制 pending 里的 decision。"""
+    out = []
+    for t in tests:
+        if t.get("verdict") != "pending":
+            continue
+        try:
+            rec = json.loads((QA / t["replay"]).read_text(encoding="utf-8"))
+        except (OSError, KeyError, json.JSONDecodeError):
+            rec = {}
+        ask = {p.get("step"): p.get("decision") for p in rec.get("pending") or [] if isinstance(p, dict)}
+        for s in t.get("steps") or []:
+            if s.get("verdict") == "pending":
+                current = str(s.get("detail") or "").split("\n")[0]
+                out.append({"id": len(out) + 1, "owner": "PM", "question": ask.get(s.get("id")) or "见用例这一步的 conflict",
+                            "current": f"回放仍失败在这一步：{current}", "steps": [f"{t['id']}-{s.get('id')}"]})
+    return out
+
+
 def fmt_secs(s: float) -> str:
     s = int(round(s))
     return f"{s // 60} 分 {s % 60:02d} 秒" if s >= 60 else f"{s} 秒"
@@ -139,6 +160,8 @@ def render(run_dir: Path) -> tuple[str, list[str]]:
         counts[BUCKET.get(jv[t["id"]], "失败")] += 1
     sev = {p: sum(f.get("severity") == p for f in findings) for p in ("P0", "P1", "P2")}
     decisions = run.get("decisions") or []
+    if mode == "replay" and not decisions:
+        decisions = replay_decisions(tests)  # 回放时待拍板仍在的步骤，从录制的 pending 里取问题
 
     started = dt.datetime.fromisoformat(run["started"]) if run.get("started") else None
     finished = dt.datetime.fromisoformat(run["finished"]) if run.get("finished") else None
@@ -147,8 +170,17 @@ def render(run_dir: Path) -> tuple[str, list[str]]:
     lines = [f"# {title} 测试报告 · run {run['id']}", ""]
     summary = run.get("summary")
     if not summary and mode == "replay":
-        bad = [t for t in tests if t["verdict"] not in ("pass", "known-bug")]
-        summary = "回放全部通过。" if not bad else f"回放有 {len(bad)} 条没通过，要 AI 接手核实（见「要 AI 接手的」）。"
+        bad = [t for t in tests if t["verdict"] not in ("pass", "known-bug", "pending")]
+        n_pend = sum(t["verdict"] == "pending" for t in tests)
+        n_known = sum(t["verdict"] == "known-bug" for t in tests)
+        held = "、".join(x for x in (f"{n_pend} 条待拍板仍在" if n_pend else "", f"{n_known} 条已知 bug 仍在" if n_known else "") if x)
+        if bad:
+            summary = f"回放有 {len(bad)} 条没通过，要 AI 接手核实（见「要 AI 接手的」）。" + (f"另有 {held}。" if held else "")
+        elif held:
+            see = "、".join(x for x in ("「待拍板」" if n_pend else "", "「问题」" if n_known else "") if x)
+            summary = f"回放没有新问题：{len(tests) - n_pend - n_known} 条通过，{held}（别的步骤都过了，见{see}）。"
+        else:
+            summary = "回放全部通过。"
         if run.get("stopped"):
             summary += f" 中途停止：{run['stopped']}"
     tally = " / ".join(f"{k} {counts[k]}" for k in counts if k in ("通过", "失败", "待拍板", "卡住", "未测") or counts[k])
@@ -230,7 +262,9 @@ def render(run_dir: Path) -> tuple[str, list[str]]:
             lines.append("")
     elif mode == "replay":
         known = [t for t in tests if t["verdict"] == "known-bug"]
-        lines += ["回放只给结论，不判断新问题；没通过的由 AI 核实后再补问题。" + ("已知 bug 仍在的：" + "；".join(f"{t['id']}：{t.get('detail')}" for t in known) if known else ""), ""]
+        pend = [t for t in tests if t["verdict"] == "pending"]
+        lines += ["回放只给结论，不判断新问题；没通过的由 AI 核实后再补问题。" + ("已知 bug 仍在的：" + "；".join(f"{t['id']}：{t.get('detail')}" for t in known) if known else "")
+                  + ("待拍板仍在的（别的步骤都过了）：" + "；".join(f"{t['id']}：{t.get('detail')}" for t in pend) if pend else ""), ""]
     else:
         lines += ["无", ""]
 

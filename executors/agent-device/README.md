@@ -30,7 +30,22 @@
       link: myapp://settings/web   # 可选：直接打开这一页的 deep link
   ```
 
-- 测试包要先装在设备上、登录好要测的账号。账号和设备的对应写进 `knowledge/accounts.local.md`；App 的登录态留在设备上，过期了请用户重新登录，密码不写进任何文件。
+- 测试包要先装在设备上。登录：
+  - 配了 `agent_device.login`（App 登录页的输入框和按钮的选择器，见下）：`device.py login --role <角色>` 用 `knowledge/accounts.local.md` 里的账号密码登录，已登录着别人时先按 `logout` 退出。它单独开一个不录制的会话，密码走 stdin（agent-device 的 `--text-stdin`），不进命令行、输出、证据和录制，会话的事件记录用完就删；登录态留在设备上，之后 `open` 的用例会话直接用。账号不对、`open` 的第一屏是登录页时先跑它。
+  - 没配：请用户在设备上登录好，过期了再请用户登录。
+  - 用例里要测登录页本身、必须在录制里填密码的：`fill` 用 `--text-stdin` 加 `--record-as QA_PASSWORD`，录制里只留变量名。
+
+  ```yaml
+  agent_device:
+    login:
+      email: 'label="Email" editable=true'
+      password: 'label="Password" editable=true'
+      submit: 'label="Log In"'
+      logged_in: 'label="Projects"'                    # 可选：登录成功后出现的元素
+      to_login: ['label="Log In"']                     # 可选：启动后先到欢迎页的，依次点这些进登录页
+      after_submit: ['label="Test"']             # 可选：点登录后可能弹出的选择（比如测试包选服务器），出现才点
+      logout: ['label="Settings"', 'label="Log Out"']   # 可选：登录着别人时依次点这些退出
+  ```
 - `doctor.py` 会查 agent-device 在不在、设备在不在、App 装没装；配了 `proxy` 的还查 mitmproxy、上次的代理有没有停干净、Mac 上是不是已经有别的代理（`device.py check`）。
 
 ## AI 执行一条用例

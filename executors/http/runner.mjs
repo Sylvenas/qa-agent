@@ -1,4 +1,5 @@
-// qa-agent 接口路线的执行器：在 ego 里按角色的 profile 发请求（page.fetch，登录态不出浏览器），按 Hurl 的写法判断言、取值。
+// qa-agent 接口路线的执行器：在浏览器里按角色的登录态发请求（page.fetch），按 Hurl 的写法判断言、取值。
+// 浏览器是 Playwright（executors/playwright/job.mjs，默认）或 ego（config.yaml 的 executors.web: ego，旧做法）。
 // 由 scripts/api.py 生成作业调用（runApi），一般不直接用。
 //
 // 作业（api.py 从 .hurl 用 hurlfmt 解析好）：
@@ -10,7 +11,7 @@
 // 角色：请求头 X-QA-Role 指定（发之前去掉）；none 是不带登录（credentials: "omit"）。
 // 返回 { ok, env?, identities, results: [{ ...每条请求的证据, asserts: [{ line, text, ok, actual, message }], captures, error }] }
 
-import { whoami } from "../ego/evidence.mjs";
+import { whoami, ensureLogin, redact } from "../web/evidence.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BODY_MAX = 256 * 1024;
@@ -309,7 +310,7 @@ async function send(page, e, vars, role) {
   const text = typeof r.body === "string" ? r.body : r.body == null ? "" : String(r.body);
   let json = UNSET;
   try { json = JSON.parse(text); } catch { /* 不是 JSON */ }
-  return { request: { url, method: e.method, headers, postData: body ?? null }, res: { status: r.status, url: r.url, headers: r.headers || {}, body: text, json, ms: Date.now() - t0 } };
+  return { request: { url, method: e.method, headers, postData: redact(body ?? null) }, res: { status: r.status, url: r.url, headers: r.headers || {}, body: text, json, ms: Date.now() - t0 } };
 }
 
 function evaluate(e, res, vars) {
@@ -353,18 +354,18 @@ export async function runApi(job, { taskSpace }) {
   try {
     const roles = Object.entries(job.roles || {}).filter(([r]) => r !== "none");
     for (const [role, r] of roles) {
-      const space = await taskSpace(`qa-agent api ${role} ${Date.now()}`, r.profileId ? { profileId: r.profileId } : undefined);
+      const space = await taskSpace(`qa-agent api ${role} ${Date.now()}`, r.profileId ? { profileId: r.profileId, role } : { role });
       spaces.push(space);
       const page = space.page("p1");
       await page.goto(job.base + (job.home || "/"), { timeout: 60000 });
-      const who = await whoami(page, r.expectEmail, job.identity);
+      const who = job.project ? await ensureLogin(page, role, job) : await whoami(page, r.expectEmail, job.identity);
       identities[role] = who;
       if (!who.ok) return { ok: false, env: `角色 ${role}：${who.problem}`, identities, results: [] };
       pages[role] = page;
     }
     if (job.roles && "none" in job.roles && !Object.keys(pages).length) {
       // 只有不登录的请求：随便开一个页面，同源发、不带 cookie
-      const space = await taskSpace(`qa-agent api none ${Date.now()}`);
+      const space = await taskSpace(`qa-agent api none ${Date.now()}`, { role: null });
       spaces.push(space);
       pages.none = space.page("p1");
       await pages.none.goto(job.base + (job.home || "/"), { timeout: 60000 });
