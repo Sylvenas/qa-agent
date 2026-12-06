@@ -1,0 +1,8 @@
+name: 界面上新建一条（清理靠认出界面上建的）
+platform: web
+target: demo
+steps:
+  - do: '点 New，名字填「AI-QA {{run}} A」，点 Save'
+    expect: '发了 /api/item/create，名字是「AI-QA {{run}} A」'
+  - do: '看列表'
+    expect: '列表里有「AI-QA {{run}} A」'

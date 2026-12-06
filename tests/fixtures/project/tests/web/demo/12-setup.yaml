@@ -1,0 +1,10 @@
+name: 用 setup 造的数据打开详情页
+platform: web
+target: demo
+setup:
+  - make: item
+    as: d
+    label: 详情
+steps:
+  - do: '打开 setup 造的那条的详情页'
+    expect: '标题是它的名字'

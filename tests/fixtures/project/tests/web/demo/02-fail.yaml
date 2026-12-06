@@ -1,0 +1,6 @@
+name: 检查不过
+platform: web
+target: demo
+steps:
+  - do: '看列表页'
+    expect: '标题是「Things」'

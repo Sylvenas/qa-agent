@@ -1,0 +1,11 @@
+name: 已知 bug：连点两次 Save 发两次 create
+platform: web
+target: demo
+tags: [known-bug]
+bug: web/demo/bug-double-save.md
+steps:
+  - do: '看列表页'
+    expect: '标题是「Items」'
+  - do: '点 New，填名字，连点两次 Save'
+    expect: '只发一次 /api/item/create'
+    bug: 'web/demo/bug-double-save.md'

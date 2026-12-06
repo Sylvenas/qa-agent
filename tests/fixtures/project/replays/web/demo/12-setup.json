@@ -1,0 +1,15 @@
+{
+  "case": "tests/web/demo/12-setup.yaml",
+  "case_hash": "（测试开跑时按用例算）",
+  "recorded_from": "回归测试夹具",
+  "role": null,
+  "driver": "playwright",
+  "script": "12-setup.spec.mjs",
+  "url": "/demo/item/{{d.id}}",
+  "steps": [
+    {
+      "id": "s1",
+      "do": "打开 setup 造的那条的详情页"
+    }
+  ]
+}

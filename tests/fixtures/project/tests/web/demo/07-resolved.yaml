@@ -1,0 +1,7 @@
+name: 待拍板的步骤通过了
+platform: web
+target: demo
+steps:
+  - do: '看列表页'
+    expect: '标题是「Items」'
+    conflict: '标题要不要改'

@@ -1,0 +1,6 @@
+name: 同目录、在清理失败之后
+platform: web
+target: demo2
+steps:
+  - do: '看列表页'
+    expect: '标题是「Items」'

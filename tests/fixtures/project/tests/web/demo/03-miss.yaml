@@ -1,0 +1,6 @@
+name: 找不到元素
+platform: web
+target: demo
+steps:
+  - do: '点「Nope」'
+    expect: '什么都不发生'

@@ -1,0 +1,11 @@
+name: 待拍板：写的失败信息对不上，仍判失败
+platform: web
+target: demo
+steps:
+  - do: '看列表页'
+    expect: '标题是「Items」'
+  - do: '看列表页'
+    expect: '标题是「Things」'
+    conflict: '标题现在是 Items，PRD 写的是 Things'
+  - do: '看列表页'
+    expect: '标题是「Items」'

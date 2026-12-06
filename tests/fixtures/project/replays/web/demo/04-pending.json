@@ -1,0 +1,30 @@
+{
+  "case": "tests/web/demo/04-pending.yaml",
+  "case_hash": "（测试开跑时按用例算）",
+  "recorded_from": "回归测试夹具",
+  "role": null,
+  "driver": "playwright",
+  "script": "04-pending.spec.mjs",
+  "url": "/demo",
+  "steps": [
+    {
+      "id": "s1",
+      "do": "看列表页"
+    },
+    {
+      "id": "s2",
+      "do": "看列表页"
+    },
+    {
+      "id": "s3",
+      "do": "看列表页"
+    }
+  ],
+  "pending": [
+    {
+      "step": "s2",
+      "decision": "标题要不要改成 Things",
+      "detail_contains": "Things"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "case": "tests/web/demo/01-create-pass.yaml",
+  "case_hash": "（测试开跑时按用例算）",
+  "recorded_from": "回归测试夹具",
+  "role": null,
+  "driver": "playwright",
+  "script": "01-create-pass.spec.mjs",
+  "url": "/demo",
+  "steps": [
+    {
+      "id": "s1",
+      "do": "点 New，名字填「AI-QA {{run}} A」，点 Save"
+    },
+    {
+      "id": "s2",
+      "do": "看列表"
+    }
+  ]
+}
