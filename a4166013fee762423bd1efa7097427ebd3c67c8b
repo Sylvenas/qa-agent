@@ -1,0 +1,536 @@
+docs/tests.md
+  08d62a1b08ad3e11 16,73,83
+templates/project/config.yaml
+  08d62a1b08ad3e11 2,10,19-25,32-36,44,48-51,63-70
+executors/agent-device/proxy_addon.py
+  08d62a1b08ad3e11 18,47-77,200
+docs/replays.md
+  08d62a1b08ad3e11 4,6-35,37-82,103-104,108,123,136,156,159,170-173,175,197,232,237,239
+executors/web/evidence.mjs
+  08d62a1b08ad3e11 1-574
+scripts/data.py
+  08d62a1b08ad3e11 2-3,7-8,31,34,122-124,126
+scripts/cases.py
+  08d62a1b08ad3e11 36,402,466-475,480,678-683,914-915,922-924,1032-1106,1108-1110,1117-1119,1520-1529,1537,1545,1564,1580
+VERSION
+  08d62a1b08ad3e11 1
+scripts/replay.py
+  08d62a1b08ad3e11 4-5,17-18,20,22-25,50,52,61,66-67,80-89,91-94,96-101,156-161,163,165,169,178-190,193-240,278-279,294,303,305-309,314,320-327,332,340,342-344,346,353-355,358,363,365-367,373-377,380-381,387,390-391,393-415
+templates/project/knowledge/accounts.example.md
+  08d62a1b08ad3e11 3,5-8,10,20,24,27,29-41
+SKILL.md
+  08d62a1b08ad3e11 3,8,23-28,35-36,60-62,64-66,72,77
+executors/ego/README.md
+  08d62a1b08ad3e11 7-9,11
+scripts/web.py
+  08d62a1b08ad3e11 1-950
+templates/project/data/adapter.mjs
+  08d62a1b08ad3e11 3-8
+templates/project/knowledge/data.example.md
+  08d62a1b08ad3e11 30
+executors/playwright/replay.spec.mjs
+  08d62a1b08ad3e11 1-236
+scripts/doctor.py
+  08d62a1b08ad3e11 5,65-69,71-73,80-110,112,134-136,138-141,145-171,194,218,224-234,244,267-286,299,301-302,305-306,310-312,320,329,332-341,343
+executors/agent-device/README.md
+  08d62a1b08ad3e11 33-45,47-48
+scripts/api.py
+  08d62a1b08ad3e11 272,282-284,322-323
+scripts/knowledge.py
+  08d62a1b08ad3e11 295-298,320-321,354,368-375,429-431
+CHANGELOG.md
+  08d62a1b08ad3e11 5-88
+executors/web/data.mjs
+  08d62a1b08ad3e11 1-288
+executors/playwright/README.md
+  08d62a1b08ad3e11 1-117
+executors/ego/doctor.mjs
+  08d62a1b08ad3e11 1-2,18-23
+scripts/init.py
+  08d62a1b08ad3e11 49
+docs/scripts.md
+  08d62a1b08ad3e11 9,12
+executors/playwright/session.mjs
+  08d62a1b08ad3e11 1-165
+scripts/qa.py
+  08d62a1b08ad3e11 33-34
+README.md
+  08d62a1b08ad3e11 14,18,52,63-65,67-68,75,77,84-86,92-95
+scripts/accounts.py
+  08d62a1b08ad3e11 1-166
+scripts/report.py
+  08d62a1b08ad3e11 37,41,50,99-117,163-164,173-183,265-267
+scripts/device.py
+  08d62a1b08ad3e11 11-13,68-73,75,94,409-470,475-494,905,907,919
+executors/http/runner.mjs
+  08d62a1b08ad3e11 313,361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "a4166013fee762423bd1efa7097427ebd3c67c8b",
+  "prompts": {
+    "08d62a1b08ad3e11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c09a8ab-a8f0-4060-b634-3d08e7377b28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 6008,
+      "total_deletions": 426,
+      "accepted_lines": 5662,
+      "overriden_lines": 15,
+      "per_file_stats": {
+        "tests/fixtures/project/replays/web/demo/03-miss.spec.mjs": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "scripts/replay.py": {
+          "additions": 196,
+          "deletions": 70,
+          "accepted_lines": 173
+        },
+        "tests/fixtures/project/tests/web/demo2/02-blocked.yaml": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "scripts/knowledge.py": {
+          "additions": 18,
+          "deletions": 1,
+          "accepted_lines": 18
+        },
+        "tests/fixtures/project/replays/web/demo/05-pending-any.json": {
+          "additions": 29,
+          "accepted_lines": 29
+        },
+        "tests/fixtures/project/tests/web/demo/02-fail.yaml": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "templates/project/data/adapter.mjs": {
+          "additions": 7,
+          "deletions": 1,
+          "accepted_lines": 6
+        },
+        "tests/test_promote.py": {
+          "additions": 258,
+          "deletions": 14,
+          "accepted_lines": 244
+        },
+        "tests/fixtures/project/replays/web/demo/06-pending-mismatch.json": {
+          "additions": 30,
+          "accepted_lines": 30
+        },
+        "executors/playwright/README.md": {
+          "additions": 117,
+          "accepted_lines": 117
+        },
+        "tests/fixtures/project/replays/web/demo/12-setup.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/tests/web/demo/03-miss.yaml": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "executors/ego/evidence.mjs": {
+          "additions": 96,
+          "deletions": 2
+        },
+        "tests/fixtures/project/replays/web/demo/07-resolved.spec.mjs": {
+          "additions": 5,
+          "accepted_lines": 5
+        },
+        "AGENTS.md": {
+          "additions": 1,
+          "deletions": 1,
+          "overriden_lines": 1
+        },
+        "tests/fixtures/project/replays/web/demo/01-create-pass.spec.mjs": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo/05-pending-any.spec.mjs": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "tests/js/known.mjs": {
+          "additions": 2,
+          "accepted_lines": 2
+        },
+        "tests/fixtures/project/replays/web/demo/09-fixed.spec.mjs": {
+          "additions": 5,
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/replays/web/demo3/01-other.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "tests/fixtures/site/server.mjs": {
+          "additions": 118,
+          "deletions": 6,
+          "accepted_lines": 112
+        },
+        "executors/agent-device/proxy_addon.py": {
+          "additions": 33,
+          "deletions": 1,
+          "accepted_lines": 33
+        },
+        "tests/fixtures/project/replays/web/demo2/02-blocked.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "tests/run.py": {
+          "additions": 106,
+          "accepted_lines": 106
+        },
+        "tests/fixtures/project/tests/web/demo/01-create-pass.yaml": {
+          "additions": 8,
+          "accepted_lines": 8
+        },
+        "executors/ego/README.md": {
+          "additions": 4,
+          "deletions": 3,
+          "accepted_lines": 4
+        },
+        "tests/fixtures/project/replays/web/demo3/01-other.spec.mjs": {
+          "additions": 5,
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/tests/web/demo/06-pending-mismatch.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/tests/web/demo3/01-other.yaml": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "tests/js/data.test.mjs": {
+          "additions": 117,
+          "accepted_lines": 117
+        },
+        "executors/ego/replay-runtime.mjs": {
+          "additions": 6,
+          "deletions": 3
+        },
+        "tests/fixtures/project/replays/web/demo2/01-cleanup-fail.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "docs/scripts.md": {
+          "additions": 2,
+          "deletions": 1,
+          "accepted_lines": 2
+        },
+        "docs/tests.md": {
+          "additions": 3,
+          "deletions": 3,
+          "accepted_lines": 3
+        },
+        "templates/project/config.yaml": {
+          "additions": 29,
+          "deletions": 3,
+          "accepted_lines": 29
+        },
+        "tests/fixtures/project/replays/web/demo/07-resolved.json": {
+          "additions": 21,
+          "accepted_lines": 21
+        },
+        "tests/corpus.py": {
+          "additions": 284,
+          "deletions": 1,
+          "accepted_lines": 283
+        },
+        "executors/agent-device/README.md": {
+          "additions": 15,
+          "deletions": 1,
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo/02-fail.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "README.md": {
+          "additions": 18,
+          "deletions": 10,
+          "accepted_lines": 17
+        },
+        "tests/test_lint.py": {
+          "additions": 160,
+          "deletions": 6,
+          "accepted_lines": 154
+        },
+        "scripts/accounts.py": {
+          "additions": 169,
+          "deletions": 3,
+          "accepted_lines": 166
+        },
+        "tests/fixtures/project/replays/web/demo/11-missing-step.spec.mjs": {
+          "additions": 5,
+          "accepted_lines": 5
+        },
+        "scripts/init.py": {
+          "additions": 2,
+          "deletions": 1,
+          "accepted_lines": 1,
+          "overriden_lines": 1
+        },
+        "CHANGELOG.md": {
+          "additions": 91,
+          "deletions": 7,
+          "accepted_lines": 84
+        },
+        "scripts/api.py": {
+          "additions": 6,
+          "deletions": 2,
+          "accepted_lines": 6
+        },
+        "tests/README.md": {
+          "additions": 41,
+          "accepted_lines": 41
+        },
+        "tests/fixtures/project/tests/web/demo/10-soft.yaml": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo/11-missing-step.json": {
+          "additions": 19,
+          "accepted_lines": 19
+        },
+        "executors/http/runner.mjs": {
+          "additions": 3,
+          "deletions": 3,
+          "accepted_lines": 2,
+          "overriden_lines": 1
+        },
+        "tests/fixtures/project/tests/web/demo/08-known-bug.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/replays/web/demo/09-fixed.json": {
+          "additions": 19,
+          "accepted_lines": 19
+        },
+        "tests/fixtures/project/tests/web/demo/12-setup.yaml": {
+          "additions": 10,
+          "accepted_lines": 10
+        },
+        "tests/test_report.py": {
+          "additions": 71,
+          "accepted_lines": 71
+        },
+        "docs/replays.md": {
+          "additions": 107,
+          "deletions": 24,
+          "accepted_lines": 96
+        },
+        "tests/fixtures/project/tests/web/demo2/01-cleanup-fail.yaml": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo2/01-cleanup-fail.spec.mjs": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "scripts/web.py": {
+          "additions": 1017,
+          "deletions": 67,
+          "accepted_lines": 950
+        },
+        "tests/fixtures/project/replays/web/demo/08-known-bug.spec.mjs": {
+          "additions": 14,
+          "accepted_lines": 14
+        },
+        "scripts/cases.py": {
+          "additions": 134,
+          "deletions": 11,
+          "accepted_lines": 129
+        },
+        "executors/playwright/replay.spec.mjs": {
+          "additions": 248,
+          "deletions": 12,
+          "accepted_lines": 236
+        },
+        "executors/ego/data.mjs": {
+          "additions": 2,
+          "deletions": 2
+        },
+        "executors/web/data.mjs": {
+          "additions": 306,
+          "deletions": 18,
+          "accepted_lines": 288
+        },
+        "tests/fixtures/project/knowledge/memory/web/demo/bug-double-save.md": {
+          "additions": 3,
+          "accepted_lines": 3
+        },
+        "executors/ego/doctor.mjs": {
+          "additions": 8,
+          "deletions": 5,
+          "accepted_lines": 8
+        },
+        "scripts/doctor.py": {
+          "additions": 130,
+          "deletions": 30,
+          "accepted_lines": 130
+        },
+        "tests/fixtures/project/tests/web/demo/05-pending-any.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/replays/web/demo2/02-blocked.spec.mjs": {
+          "additions": 5,
+          "accepted_lines": 5
+        },
+        "tests/fixtures/project/tests/web/demo/07-resolved.yaml": {
+          "additions": 7,
+          "accepted_lines": 7
+        },
+        "tests/corpus_eval.mjs": {
+          "additions": 105,
+          "deletions": 11,
+          "accepted_lines": 94
+        },
+        "templates/project/knowledge/data.example.md": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "tests/fixtures/project/tests/web/demo/09-fixed.yaml": {
+          "additions": 9,
+          "accepted_lines": 9
+        },
+        "tests/test_replay_logic.py": {
+          "additions": 110,
+          "deletions": 1,
+          "accepted_lines": 109
+        },
+        "tests/fixtures/project/replays/web/demo/04-pending.json": {
+          "additions": 30,
+          "accepted_lines": 30
+        },
+        "tests/fixtures/project/replays/web/demo/08-known-bug.json": {
+          "additions": 24,
+          "accepted_lines": 24
+        },
+        "tests/helpers.py": {
+          "additions": 122,
+          "accepted_lines": 122
+        },
+        "tests/fixtures/project/tests/web/demo/11-missing-step.yaml": {
+          "additions": 8,
+          "accepted_lines": 8
+        },
+        "scripts/data.py": {
+          "additions": 11,
+          "deletions": 9,
+          "accepted_lines": 10
+        },
+        "templates/project/knowledge/accounts.example.md": {
+          "additions": 32,
+          "deletions": 22,
+          "accepted_lines": 24,
+          "overriden_lines": 9
+        },
+        "tests/fixtures/project/replays/web/demo/12-setup.spec.mjs": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "tests/fixtures/project/replays/web/demo/03-miss.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "tests/fixtures/project/replays/web/demo/01-create-pass.json": {
+          "additions": 19,
+          "accepted_lines": 19
+        },
+        "tests/fixtures/project/data/adapter.mjs": {
+          "additions": 18,
+          "accepted_lines": 18
+        },
+        "scripts/device.py": {
+          "additions": 98,
+          "deletions": 5,
+          "accepted_lines": 96
+        },
+        "executors/web/evidence.mjs": {
+          "additions": 581,
+          "deletions": 7,
+          "accepted_lines": 574
+        },
+        "tests/fixtures/project/replays/web/demo/02-fail.spec.mjs": {
+          "additions": 5,
+          "accepted_lines": 5
+        },
+        "tests/test_e2e_replay.py": {
+          "additions": 146,
+          "deletions": 3,
+          "accepted_lines": 143
+        },
+        "tests/fixtures/project/replays/web/demo/06-pending-mismatch.spec.mjs": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "SKILL.md": {
+          "additions": 28,
+          "deletions": 28,
+          "accepted_lines": 19
+        },
+        "tests/fixtures/project/tests/web/demo/04-pending.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "scripts/qa.py": {
+          "additions": 3,
+          "deletions": 1,
+          "accepted_lines": 2,
+          "overriden_lines": 1
+        },
+        "scripts/report.py": {
+          "additions": 40,
+          "deletions": 6,
+          "accepted_lines": 38
+        },
+        "tests/fixtures/project/replays/web/demo/10-soft.json": {
+          "additions": 15,
+          "accepted_lines": 15
+        },
+        "docs/knowledge.md": {
+          "additions": 1,
+          "deletions": 1,
+          "overriden_lines": 1
+        },
+        "tests/fixtures/project/replays/web/demo/10-soft.spec.mjs": {
+          "additions": 6,
+          "accepted_lines": 6
+        },
+        "VERSION": {
+          "additions": 5,
+          "deletions": 5,
+          "accepted_lines": 1
+        },
+        "tests/fixtures/project/replays/web/demo/04-pending.spec.mjs": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "executors/playwright/session.mjs": {
+          "additions": 167,
+          "deletions": 2,
+          "accepted_lines": 165
+        },
+        "tests/js/evidence.test.mjs": {
+          "additions": 77,
+          "deletions": 11,
+          "accepted_lines": 66
+        },
+        "executors/http/README.md": {
+          "additions": 1,
+          "deletions": 1,
+          "overriden_lines": 1
+        }
+      }
+    }
+  }
+}
