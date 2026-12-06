@@ -1,0 +1,155 @@
+tests/test_scope_states.py
+  08d62a1b08ad3e11 1-137
+docs/tests.md
+  08d62a1b08ad3e11 4,124
+scripts/scope.py
+  08d62a1b08ad3e11 2-3,8-9,40,42,48-49,236-387,522-547,557,575,699-712,781-900,903,936-942,952,960,962,969-971,974-975,980-981,1026-1040,1051,1055,1067
+VERSION
+  08d62a1b08ad3e11 1
+templates/project/tests/checklists/状态流转.md
+  08d62a1b08ad3e11 1-39
+scripts/cases.py
+  08d62a1b08ad3e11 39,335-358,485,762-773,782-783
+tests/fixtures/project/replays/web/demo/13-known-then-pass.spec.mjs
+  08d62a1b08ad3e11 1-14
+tests/fixtures/project/replays/web/demo/14-known-then-new-fail.spec.mjs
+  08d62a1b08ad3e11 1-14
+docs/scope.md
+  08d62a1b08ad3e11 9,11,16,18,59-75,162-191,242,247,264-266,275-276
+CHANGELOG.md
+  08d62a1b08ad3e11 5-17
+tests/fixtures/project/replays/web/demo/15-known-stop.spec.mjs
+  08d62a1b08ad3e11 1-14
+tests/fixtures/project/replays/web/demo/15-known-stop.json
+  08d62a1b08ad3e11 1-25
+tests/fixtures/project/replays/web/demo/14-known-then-new-fail.json
+  08d62a1b08ad3e11 1-24
+tests/fixtures/project/tests/web/demo/14-known-then-new-fail.yaml
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/tests/web/demo/15-known-stop.yaml
+  08d62a1b08ad3e11 1-11
+tests/fixtures/project/tests/web/demo/13-known-then-pass.yaml
+  08d62a1b08ad3e11 1-11
+tests/test_e2e_replay.py
+  08d62a1b08ad3e11 71-85
+tests/test_replay_logic.py
+  08d62a1b08ad3e11 32-38
+SKILL.md
+  08d62a1b08ad3e11 58
+tests/fixtures/project/replays/web/demo/13-known-then-pass.json
+  08d62a1b08ad3e11 1-24
+docs/replays.md
+  08d62a1b08ad3e11 79,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "58a25b63dd91042f3f565882f1ee6bef20b144e5",
+  "prompts": {
+    "08d62a1b08ad3e11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c09a8ab-a8f0-4060-b634-3d08e7377b28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 829,
+      "total_deletions": 34,
+      "accepted_lines": 823,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "scripts/scope.py": {
+          "additions": 364,
+          "deletions": 23,
+          "accepted_lines": 358
+        },
+        "scripts/cases.py": {
+          "additions": 41,
+          "deletions": 3,
+          "accepted_lines": 41
+        },
+        "tests/fixtures/project/replays/web/demo/15-known-stop.json": {
+          "additions": 25,
+          "accepted_lines": 25
+        },
+        "tests/fixtures/project/tests/web/demo/15-known-stop.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/tests/web/demo/13-known-then-pass.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "tests/fixtures/project/replays/web/demo/14-known-then-new-fail.spec.mjs": {
+          "additions": 14,
+          "accepted_lines": 14
+        },
+        "CHANGELOG.md": {
+          "additions": 13,
+          "accepted_lines": 13
+        },
+        "tests/test_scope_states.py": {
+          "additions": 137,
+          "accepted_lines": 137
+        },
+        "tests/fixtures/project/replays/web/demo/15-known-stop.spec.mjs": {
+          "additions": 14,
+          "accepted_lines": 14
+        },
+        "tests/fixtures/project/replays/web/demo/13-known-then-pass.spec.mjs": {
+          "additions": 14,
+          "accepted_lines": 14
+        },
+        "SKILL.md": {
+          "additions": 1,
+          "accepted_lines": 1
+        },
+        "tests/fixtures/project/tests/web/demo/14-known-then-new-fail.yaml": {
+          "additions": 11,
+          "accepted_lines": 11
+        },
+        "templates/project/tests/checklists/状态流转.md": {
+          "additions": 39,
+          "accepted_lines": 39
+        },
+        "tests/test_replay_logic.py": {
+          "additions": 7,
+          "accepted_lines": 7
+        },
+        "tests/fixtures/project/replays/web/demo/14-known-then-new-fail.json": {
+          "additions": 24,
+          "accepted_lines": 24
+        },
+        "docs/replays.md": {
+          "additions": 2,
+          "deletions": 1,
+          "accepted_lines": 2
+        },
+        "docs/scope.md": {
+          "additions": 59,
+          "deletions": 4,
+          "accepted_lines": 59
+        },
+        "tests/fixtures/project/replays/web/demo/13-known-then-pass.json": {
+          "additions": 24,
+          "accepted_lines": 24
+        },
+        "docs/tests.md": {
+          "additions": 2,
+          "deletions": 2,
+          "accepted_lines": 2
+        },
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "tests/test_e2e_replay.py": {
+          "additions": 15,
+          "accepted_lines": 15
+        }
+      }
+    }
+  }
+}
