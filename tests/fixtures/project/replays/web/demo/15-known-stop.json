@@ -1,0 +1,25 @@
+{
+  "case": "tests/web/demo/15-known-stop.yaml",
+  "case_hash": "（测试开跑时按用例算）",
+  "recorded_from": "回归测试夹具",
+  "role": null,
+  "driver": "playwright",
+  "script": "15-known-stop.spec.mjs",
+  "url": "/demo",
+  "steps": [
+    {
+      "id": "s1",
+      "do": "点 New，填名字，连点两次 Save"
+    },
+    {
+      "id": "s2",
+      "do": "看标题"
+    }
+  ],
+  "known_bug": {
+    "step": "s1",
+    "record": "web/demo/bug-double-save.md",
+    "detail_contains": "Received: 2",
+    "stop": true
+  }
+}

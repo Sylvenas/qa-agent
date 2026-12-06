@@ -29,6 +29,13 @@ class ReplayLogic(unittest.TestCase):
         self.assertFalse(self.r.known_hit(rec, self.res(("s1", "fail", "Received: 2"))), "失败在别的步骤不算")
         self.assertFalse(self.r.known_hit(rec, self.res(("s2", "miss", "Received: 2"))), "找不到元素不算已知 bug")
 
+    def test_known_hit_not_when_another_step_failed(self):
+        """已知 bug 那一步之后还有别的步骤没过：是新问题，不算命中（不能判成 known-bug）。"""
+        rec = {"known_bug": {"step": "s1"}}
+        self.assertTrue(self.r.known_hit(rec, self.res(("s1", "fail", "x"), ("s2", "pass", ""))))
+        self.assertFalse(self.r.known_hit(rec, self.res(("s1", "fail", "x"), ("s2", "fail", "y"))))
+        self.assertFalse(self.r.known_hit(rec, self.res(("s1", "fail", "x"), ("s2", "miss", "y"))))
+
     def test_known_hit_ignores_pending_steps(self):
         rec = {"known_bug": {"step": "s3"}}
         self.assertTrue(self.r.known_hit(rec, self.res(("s1", "pending", "x"), ("s3", "fail", "y"))))

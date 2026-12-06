@@ -76,6 +76,7 @@ export default async ({ page, step, expect, net, api, snap, name, run, h, cleanu
   - 写了 `detail_contains` 的，失败信息里要有这一段才算待拍板，对不上照常判 `fail`。一般不写：同一步里还有别的检查、只想让其中一条算待拍板时才写。
   - 这一步反而过了：整条判 `resolved?`，可能已经按预期改了，AI 确认后告诉用户去掉待拍板。
   - 拍板之后：确认是 bug 的，用例那一步写 `bug`，录制的 `pending` 换成 `known_bug`；确认不是 bug 的，改用例的预期（录制作废，重新录）。
+- 已知 bug 的步骤（录制 JSON 的 `known_bug`）回放时和待拍板一样：这一步检查没过，记下来，**接着跑后面的步骤**。后面都过，整条判 `known-bug`；后面还有步骤没过，是新问题，整条判 `fail`，不会被已知 bug 盖住。bug 触发后页面没法接着操作的，在 `known_bug` 里写 `"stop": true`，到这一步就停。
   - `decision` 写待拍板的问题一句话（必填）；要写 `detail_contains` 的，先回放一遍看失败信息再写，或者在检查里写自定义的失败信息（`expect(x, "…").toBe(…)`）直接用它。`web.py promote` 会把这次执行没过的 `conflict` 步骤列进 `pending`（见上）。
 - 只改共用设置、不造数据的功能（Org 级设置、邮件模板这类，大家共用、测完要和开始前一模一样）：造数接口管不了，用快照和还原。
   - AI 执行时：
@@ -178,7 +179,7 @@ python3 ~/.claude/skills/qa-agent/scripts/replay.py replays/web/product-group-cr
 | `fail` | 检查不过，重跑仍不过 | AI 按用例从失败那步执行一遍，确认是退化还是录制写错 |
 | `miss` | 某一步找不到目标或不唯一 | AI 接手这一步：页面改了就更新录制，并写 procedure 记录替换旧的 |
 | `stale` | 用例文件改过，录制作废 | AI 重新执行这条用例并重新录制 |
-| `known-bug` | 失败在已知 bug 那一步 | 不用处理，结果里注明「已知 bug 仍在」 |
+| `known-bug` | 没过的只有已知 bug 那一步（网页录制会接着跑完后面的步骤，后面都过） | 不用处理，结果里注明「已知 bug 仍在」 |
 | `fixed?` | 标了已知 bug 却通过了 | AI 确认 bug 是否已修，修了就更新知识和用例标签 |
 | `pending` | 只在待拍板的步骤上失败，别的步骤都过 | 不用处理，等人拍板 |
 | `resolved?` | 待拍板的步骤通过了 | AI 确认是不是已经按预期改了，告诉用户可以去掉待拍板 |

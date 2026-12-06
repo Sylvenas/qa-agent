@@ -36,6 +36,7 @@ MEMORY = QA / "knowledge" / "memory"
 PROPOSED: set[str] = set()  # lint --run 给的那次运行里提了、还没建的知识记录（bug 记录可以先用）
 MAP_NAME = "功能地图.md"
 FIELD_MAP = "字段地图.yaml"   # 页面上有什么，见 docs/scope.md；不是用例
+STATE_MAP = "状态图.yaml"     # 有状态的对象：每个状态下每个动作能不能做，见 docs/scope.md；不是用例
 REQ_DIR = TESTS / "需求"       # 需求清单，见 docs/scope.md；不是用例
 
 BASIS = ("需求", "通用", "代码", "现状")
@@ -331,6 +332,31 @@ def field_ids(platform: str, target: str) -> frozenset[str] | None:
 
 
 @functools.lru_cache(maxsize=None)
+def cell_kinds(platform: str, target: str) -> dict[str, str] | None:
+    """状态图里写了的格子 <状态>.<动作> → to / deny / na / ask；没有状态图时是 None。写法细查在 scope.py check。"""
+    path = TESTS / platform / target / STATE_MAP
+    if not path.exists():
+        return None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    ids = {k: [str(x["id"]) for x in data.get(k) or [] if isinstance(x, dict) and x.get("id")] for k in ("states", "actions")}
+    out: dict[str, str] = {}
+    for it in data.get("cells") or []:
+        if not isinstance(it, dict):
+            continue
+        kind = next((k for k in ("to", "deny", "na", "ask") if it.get(k) not in (None, "")), None)
+        for s in (ids["states"] if it.get("state") == "*" else as_list(it.get("state"))):
+            for a in (ids["actions"] if it.get("action") == "*" else as_list(it.get("action"))):
+                if kind:
+                    out.setdefault(f"{s}.{a}", kind)
+    return out
+
+
+@functools.lru_cache(maxsize=None)
 def req_status() -> dict[str, str]:
     """需求清单（tests/需求/）里每条的编号 → status。"""
     out: dict[str, str] = {}
@@ -456,7 +482,7 @@ def text_of(v) -> str:
 
 def not_a_case(p: Path) -> bool:
     p = p.resolve()
-    return CHECKLISTS in p.parents or REQ_DIR in p.parents or p.name == FIELD_MAP
+    return CHECKLISTS in p.parents or REQ_DIR in p.parents or p.name in (FIELD_MAP, STATE_MAP)
 
 
 def all_case_files() -> list[Path]:
@@ -733,6 +759,18 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
                 for fid in refs:
                     if str(fid) not in ids:
                         rep.add(file, "错误", sid, f"items 里的 {fid} 不在字段地图里")
+        cells = as_list(step.get("cells"))
+        if cells:
+            kinds = cell_kinds(case.platform, case.target)
+            if kinds is None:
+                rep.add(file, "错误", sid, f"写了 cells，但没有状态图 tests/{case.platform}/{case.target}/{STATE_MAP}")
+            else:
+                for cid in cells:
+                    k = kinds.get(str(cid))
+                    if k is None:
+                        rep.add(file, "错误", sid, f"cells 里的 {cid} 状态图里没写这一格（写成 <状态 id>.<动作 id>；先在状态图里定下是 to 还是 deny）")
+                    elif k in ("na", "ask"):
+                        rep.add(file, "错误", sid, f"cells 里的 {cid} 在状态图里是 {k}（{'没有这种组合' if k == 'na' else '还没定'}）：先把那一格改成 to 或 deny，再按它写预期")
         for rid in as_list(step.get("req")):
             st = req_status().get(str(rid))
             if st is None:
@@ -741,8 +779,8 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
                 rep.add(file, "提醒", sid, f"{rid} 的状态是「{st}」，还不能按它写预期")
         if step.get("req") and "需求" not in basis:
             rep.add(file, "错误", sid, "写了 req（验证哪条需求），basis 要有 需求")
-        if (refs or step.get("req")) and not expect:
-            rep.add(file, "错误", sid, "写了 items / req 却没有 expect：测到某项要有能核对的结果")
+        if (refs or step.get("req") or cells) and not expect:
+            rep.add(file, "错误", sid, "写了 items / req / cells 却没有 expect：测到某项要有能核对的结果")
         boundary = bool(BOUNDARY_RE.search(do))
         if not expect:
             if step.get("basis") or step.get("conflict"):

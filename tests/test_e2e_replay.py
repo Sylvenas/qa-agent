@@ -68,6 +68,21 @@ class ReplayVerdicts(unittest.TestCase):
         self.assertEqual(self.verdict("08-known-bug"), "known-bug")
         self.assertFalse((self.run_dir / "demo--08-known-bug-retry.result.json").exists(), "命中已知 bug 不重跑（会再触发一次 bug）")
 
+    def test_known_bug_step_does_not_stop_later_steps(self):
+        """已知 bug 那一步没过，后面的步骤照样跑、照样有人看（以前到这一步就停，后面坏了也不知道）。"""
+        self.assertEqual(self.verdict("13-known-then-pass"), "known-bug")
+        self.assertEqual({s["id"]: s["verdict"] for s in self.t["13-known-then-pass"]["steps"]}, {"s1": "fail", "s2": "pass"})
+
+    def test_new_failure_after_known_bug_is_fail(self):
+        """已知 bug 之后的步骤没过是新问题：整条判 fail，不能被已知 bug 盖住。"""
+        self.assertEqual(self.verdict("14-known-then-new-fail"), "fail")
+        self.assertIn("s2", self.t["14-known-then-new-fail"]["detail"])
+
+    def test_known_bug_stop(self):
+        """known_bug 写了 stop: true 的（bug 之后页面没法接着操作）：到这一步就停，后面不跑。"""
+        self.assertEqual(self.verdict("15-known-stop"), "known-bug")
+        self.assertEqual([s["id"] for s in self.t["15-known-stop"]["steps"]], ["s1"])
+
     def test_fixed(self):
         self.assertEqual(self.verdict("09-fixed"), "fixed?")
 

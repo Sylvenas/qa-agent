@@ -107,7 +107,8 @@ test(testId, async ({ browser }) => {
     }
     const known = new Map((rec.steps || []).map((s) => [s.id, s]));
     const pend = new Map((rec.pending || []).map((p) => [p.step, p]));
-    let stoppedAt = null; // 停在写了 stop 的待拍板步骤
+    const kb = rec.known_bug || null; // 已知 bug 那一步没过：记下来，接着跑后面的步骤（后面的仍然要有人看），写了 stop 的才停
+    let stoppedAt = null; // 停在写了 stop 的待拍板 / 已知 bug 步骤
     const step = async (id, fn) => {
       if (failed) return; // 失败那步之后的不跑
       if (!known.has(id)) throw new Error(`录制写错：代码里的 step("${id}") 不在录制 JSON 的 steps 里`);
@@ -127,6 +128,9 @@ test(testId, async ({ browser }) => {
         if (p && res.verdict === "fail" && (!p.detail_contains || res.detail.includes(p.detail_contains))) {
           res.verdict = "pending"; // 待拍板仍在：照常留证据，接着跑
           if (p.stop) { failed = true; stoppedAt = id; }
+        } else if (kb && kb.step === id && res.verdict === "fail" && (!kb.detail_contains || res.detail.includes(kb.detail_contains))) {
+          res.known = true; // 结论仍记 fail（报告、结果图按用例那一步的 bug 字段认已知问题）；整条算不算 known-bug 由 replay.py 定
+          if (kb.stop) { failed = true; stoppedAt = id; }
         } else failed = true;
         try { await page.screenshot({ path: shot(`${id}-failed`) }); res.evidence = [`${testId}-${id}-failed.png`]; } catch { /* 页面没了 */ }
         const reqs = net.all().slice(m);
@@ -175,7 +179,8 @@ test(testId, async ({ browser }) => {
       name: (label = "") => `${prefix} ${job.runId}${label ? ` ${label}` : ""}`,
       cleanup: (what, fn) => { cleanups.push([what, fn]); }, // 不管成败最后都跑，如删掉这条录制建的数据
     });
-    const bad = out.steps.find((s) => s.verdict !== "pass" && s.verdict !== "pending");
+    const bad = out.steps.find((s) => s.verdict !== "pass" && s.verdict !== "pending" && !s.known); // 已知 bug 之外没过的：新问题
+    const knownFailed = out.steps.find((s) => s.known);
     const ran = new Set(out.steps.map((s) => s.id));
     const ids = (rec.steps || []).map((s) => s.id);
     const missing = ids.filter((id) => !ran.has(id));
@@ -188,6 +193,10 @@ test(testId, async ({ browser }) => {
     } else if (missing.length && !(stoppedAt && missing.every((id) => ids.indexOf(id) > ids.indexOf(stoppedAt)))) {
       out.verdict = "error";
       out.detail = `录制写错：这几步代码里没有 step()：${missing.join("、")}`;
+    } else if (knownFailed) { // 只有已知 bug 那一步没过：replay.py 认出来判 known-bug
+      out.verdict = "fail";
+      out.detail = `${knownFailed.id}：${knownFailed.detail}`;
+      if (stoppedAt) out.unverified = missing.length;
     } else if (resolved.length) {
       out.verdict = "resolved?";
       out.detail = `待拍板的 ${resolved.map((s) => s.id).join("、")} 通过了：可能已经按预期改了，交给 AI 确认`;

@@ -176,13 +176,14 @@ def cleanup_failed(res: dict) -> bool:
 
 
 def known_hit(rec: dict, res: dict) -> bool:
-    """失败在录制标明的已知 bug 那一步，且失败信息符合预期（待拍板的步骤不算失败）。"""
+    """没过的只有录制标明的已知 bug 那一步，且失败信息符合预期（待拍板的步骤不算失败）。
+    网页回放在已知 bug 那一步之后接着跑：后面还有别的步骤没过，就是新问题，不算命中。"""
     kb = rec.get("known_bug")
     if not kb or cleanup_failed(res):
         return False
-    failed = next((s for s in res.get("steps", []) if s.get("verdict") not in ("pass", "pending")), None)
+    bad = [s for s in res.get("steps", []) if s.get("verdict") not in ("pass", "pending")]
     text = kb.get("detail_contains")
-    return bool(failed and failed["id"] == kb.get("step") and failed["verdict"] == "fail" and (not text or text in (failed.get("detail") or "")))
+    return bool(len(bad) == 1 and bad[0]["id"] == kb.get("step") and bad[0]["verdict"] == "fail" and (not text or text in (bad[0].get("detail") or "")))
 
 
 def retry_ok(rec: dict, res: dict, args) -> bool:
