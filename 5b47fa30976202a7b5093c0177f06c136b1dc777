@@ -1,0 +1,30 @@
+executors/web/req.mjs
+  08d62a1b08ad3e11 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "5b47fa30976202a7b5093c0177f06c136b1dc777",
+  "prompts": {
+    "08d62a1b08ad3e11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c09a8ab-a8f0-4060-b634-3d08e7377b28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 1,
+      "total_deletions": 1,
+      "accepted_lines": 1,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "executors/web/req.mjs": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        }
+      }
+    }
+  }
+}
