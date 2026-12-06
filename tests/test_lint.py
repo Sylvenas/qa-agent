@@ -144,6 +144,31 @@ class Lint(unittest.TestCase):
         out2, msgs2 = self.lint("tests/web/lint/kbnew.yaml")
         self.assertTrue(any("bug-new" in m and "不存在" in m for m in self.errors(msgs2, "tests/web/lint/kbnew.yaml")), "不给 --run 仍然报错")
 
+    def test_generated_text_counts_as_checked(self):
+        """代码里用 name()、setup 引用、模板字符串、+ 拼出来的文字，算检查到了预期里的那段（以前 32 条误报）；真没查的照样提醒。"""
+        Lint.n += 1
+        case = (CASE.format(name="gen", n=Lint.n)
+                .replace("    setup: x\n", "")
+                .replace("expect: '标题是「Items」'", "expect: '标题是「Hi AI-QA {{run}} 取消Due Date」，名字「{{g.name}} - Copy」，id「{{g.id}}」，金额「{{g.name}} ($15.00)」'")
+                .replace("expect: '标题是「Things」'", "expect: '弹窗「Edit Proposal Email Template」，没查的「Nowhere」'")
+                .replace("    conflict: '现在是 Items'\n", ""))
+        spec = """export default async ({ page, step, expect, name, setup }) => {
+  await step("s1", async () => {
+    await expect(page.getByRole("heading")).toHaveText(`Hi ${name("取消")}Due Date`);
+    await expect(page.getByText(`${setup.g.name} - Copy`)).toBeVisible();
+    expect(page.url()).toContain(String(setup.g.id));
+    await expect(page.getByText(setup.g.name + " ($15.00)")).toBeVisible();
+  });
+  await step("s2", async () => {
+    for (const n of ["Proposal"]) await expect(page.getByRole("dialog", { name: `Edit ${n} Email Template` })).toBeVisible();
+  });
+};
+"""
+        p = self.pair("gen", spec, case_text=case)
+        out, msgs = self.lint(p)
+        gaps = [m for m in msgs.get(p, []) if "回放不检查" in m]
+        self.assertEqual(gaps, ["提醒 s2：预期里的「Nowhere」回放不检查"], out.stdout)
+
     def test_pending_detail_todo_still_error(self):
         p = self.pair("detailtodo", self.GOOD, {"pending": [{"step": "s2", "decision": "x", "detail_contains": "TODO 预期失败信息里的一段"}]})
         out, msgs = self.lint(p)

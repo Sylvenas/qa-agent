@@ -5,7 +5,7 @@ await step("s1", async () => {
   const d = page.getByRole("dialog", { name: "New Item" });
   await d.getByLabel("Name").fill(name("A"));
   await d.getByRole("button", { name: "Save" }).click();
-  const [r] = await net.wait(m, "/api/item/create");
+  const [r] = await net.wait(m, { method: "POST", path: "/api/item/create" });
   expect(r.body).toMatchObject({ name: name("A") });
   expect(r.res.code).toBe(0);
 });

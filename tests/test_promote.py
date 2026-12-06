@@ -23,7 +23,7 @@ steps:
   - do: '点 New，名字填「AI-QA {{run}} A 」（末尾带空格），点 Save'
     expect: '发了 /api/item/create，返回 code 0'
   - do: '打开 setup 造的那条的详情页'
-    expect: '标题是它的名字，弹窗「Confirm AI-QA {{run}} 详情」开着'
+    expect: '标题是它的名字，弹窗「Confirm AI-QA {{run}} 详情」开着；调了 /api/item/detail'
   - do: '看标题'
     expect: '标题是「Things」'
     conflict: '现在是 Items'
@@ -54,6 +54,7 @@ def make_run(q):
     write(r / "t1-s1.extra.json", {"result": {"name": f"{LEAD} A ", "height": 300}, "error": None})
     write(r / "t1-s1.network.json", [
         {"url": "http://127.0.0.1:9/api/item/list", "method": "POST", "status": 200, "postData": "{\"keyword\":\"\"}", "body": "{\"code\":0,\"data\":[]}"},
+        {"url": "http://127.0.0.1:9/api/item/?page=1", "method": "GET", "status": 200, "body": "{\"code\":0,\"data\":[]}"},
         {"url": "http://127.0.0.1:9/api/item/create", "method": "POST", "status": 200,
          "postData": json.dumps({"name": f"{LEAD} A ", "created_at": "2026-12-06T10:00:00Z"}),
          "body": json.dumps({"code": 0, "data": {"id": 8, "name": f"{LEAD} A "}})}])
@@ -63,14 +64,20 @@ def make_run(q):
   return { id: 7, name: "AI-QA 20261206-09-rt 详情", uid: "0f8fad5b-d9cb-469f-a165-70867728950e" };
 };""")
     write(r / "t1-s2.extra.json", {"result": {"id": 7, "name": f"{LEAD} 详情", "uid": "0f8fad5b-d9cb-469f-a165-70867728950e"}, "error": None})
-    write(r / "t1-s2.network.json", [{"url": "http://127.0.0.1:9/api/item/update", "method": "POST", "status": 200,
-                                      "postData": json.dumps({"id": "7", "count": 7}), "body": "{\"code\":0}"}])
+    write(r / "t1-s2.network.json", [
+        {"url": "http://127.0.0.1:9/api/item/update", "method": "POST", "status": 200,
+         "postData": json.dumps({"id": "7", "count": 7, "ref": "0f8fad5b-d9cb-469f-a165-70867728950e"}), "body": "{\"code\":0}"},
+        {"url": "http://127.0.0.1:9/api/item/7/archive", "method": "POST", "status": 200, "postData": "{}", "body": "{\"code\":0}"},
+        {"url": "http://127.0.0.1:9/api/item/8/delete", "method": "POST", "status": 200, "postData": "{}", "body": "{\"code\":0}"},
+        {"url": "http://127.0.0.1:9/api/item/update", "method": "POST", "status": 200, "postData": json.dumps({"id": "7", "count": 7}), "body": "{\"code\":0}"},
+        {"url": "http://127.0.0.1:9/api/item/detail?id=7", "method": "GET", "status": 200, "body": "{\"code\":0}"},
+        {"url": "http://127.0.0.1:9/api/item/detail?id=7", "method": "GET", "status": 200, "body": "{\"code\":0}"}])
     write(r / "t1-s2.state.json", {"dialogs": [{"title": f"Confirm {LEAD} 详情"}]})
     write(r / "t1.steps/s3.mjs", "export default async ({ page }) => {\n  return await page.title();\n};")
     write(r / "t1-s3.extra.json", {"result": "Items", "error": None})
     write(r / "t1.steps/s4.mjs", "export default async ({ page }) => {\n  await page.getByRole(\"button\", { name: \"Cancel\" }).click();\n};")
-    write(r / "t1-s4.network.json", [{"url": "http://127.0.0.1:9/api/item/list", "method": "POST", "status": 200, "postData": "{}", "body": "{\"code\":0}", "control": True}])
-    write(r / "t1.steps/s4.meta.json", {"control": {"url": "/api/item/list", "body": {}}})
+    write(r / "t1-s4.network.json", [{"url": "http://127.0.0.1:9/api/item/list?x=1", "method": "GET", "status": 200, "body": "{\"code\":0}", "control": True}])
+    write(r / "t1.steps/s4.meta.json", {"control": {"url": "/api/item/list?x=1", "body": {"since": "2026-12-06T10:00:00Z"}, "method": "GET"}})
 
 
 class PromoteEndToEnd(unittest.TestCase):
@@ -107,11 +114,12 @@ class PromoteEndToEnd(unittest.TestCase):
 
     def test_request_candidates(self):
         s1 = self.steps["s1"]
-        self.assertIn('net.wait(_m, "/api/item/create")', s1)
+        self.assertIn('net.wait(_m, { method: "POST", path: "/api/item/create" })', s1)
         self.assertIn("expect(_r1.status).toBe(200)", s1)
         self.assertIn("expect(_r1.res?.code).toBe(0)", s1)
         self.assertIn("const _m = net.mark()", s1)
         self.assertNotIn("/api/item/list", self.cands("s1"), "只读的请求、预期里没写的不生成")
+        self.assertNotIn('"/api/item/"', self.cands("s1"), "/api/item/ 只是预期里 /api/item/create 的前缀，不算写到了（以前按包含认成写到了）")
 
     def test_volatile_body_fields_dropped(self):
         self.assertNotIn("created_at", self.cands("s1"))
@@ -128,7 +136,7 @@ class PromoteEndToEnd(unittest.TestCase):
 
     def test_setup_ref_keeps_type(self):
         """setup 造的 id 是数字，请求体里是字符串：写成 String(setup.d.id)；不是 id 的短数字（count: 7）不换。"""
-        self.assertIn("expect(_r1.body).toMatchObject({ id: String(setup.d.id), count: 7 })", self.steps["s2"])
+        self.assertIn("expect(_r1.body).toMatchObject({ id: String(setup.d.id), count: 7, ref: expect.stringMatching(/^[0-9a-f-]{36}$/) })", self.steps["s2"])
 
     def test_short_id_in_step_code_path(self):
         self.assertIn("await page.goto(`/demo/item/${setup.d.id}`)", self.steps["s2"])
@@ -143,11 +151,26 @@ class PromoteEndToEnd(unittest.TestCase):
         rec = json.loads((self.q / "replays/web/demo/21-kb.json").read_text(encoding="utf-8"))
         self.assertEqual(rec["known_bug"], {"step": "s3", "record": "web/demo/bug-double-save.md"})
 
-    def test_uuid_becomes_regex(self):
-        self.assertIn("expect.stringMatching(/^[0-9a-f-]{36}$/)", self.steps["s2"])
+    def test_no_returned_or_dialog_candidates(self):
+        """执行时的返回值、结束时开着的弹窗不再生成检查（真实语料里几乎全被删改）；返回值留一行参考注释，不带候选标记。"""
+        for sid in self.steps:
+            self.assertNotIn("expect(returned", self.cands(sid))
+            self.assertNotIn('getByRole("dialog"', self.cands(sid))
+        self.assertIn("// 执行时 returned = ", self.steps["s1"])
 
-    def test_dialog_title_candidate(self):
-        self.assertIn('getByRole("dialog", { name: `Confirm ${setup.d.name}` })', self.steps["s2"])
+    def test_write_request_counted_read_request_not(self):
+        """改数据的接口发了两次就等两次（连点两次这类）；读接口发几次随页面刷新变，只等一个，也不比请求体。"""
+        s2 = self.cands("s2")
+        self.assertIn('net.wait(_m, { method: "POST", path: "/api/item/update" }, { count: 2 })', s2)
+        line = next(l for l in s2.splitlines() if "/api/item/detail" in l)
+        self.assertNotIn("count", line)
+        self.assertEqual(s2.count(".body).toMatchObject"), 1, "update 比请求体；archive 请求体是空的；detail 是读接口，不比")
+
+    def test_request_path_ids(self):
+        """路径里 setup 造的 id 换成引用；页面上刚建的（不是 setup 造的）id 回放时对不上，不生成。"""
+        s2 = self.cands("s2")
+        self.assertIn("path: `/api/item/${setup.d.id}/archive`", s2)
+        self.assertNotIn("/8/delete", s2)
 
     def test_failed_conflict_step_is_pending_without_candidates(self):
         self.assertEqual([p["step"] for p in self.rec.get("pending", [])], ["s3"])
@@ -155,9 +178,12 @@ class PromoteEndToEnd(unittest.TestCase):
         self.assertIn("TODO 这一步这次没过", self.steps["s3"])
 
     def test_control_candidates(self):
+        """对照查询照执行时的方法、原样的请求体发（以前请求体里放了 expect.stringMatching，GET 也按 POST 发），再等到它。"""
         s4 = self.steps["s4"]
-        self.assertIn('await api("/api/item/list"', s4)
+        self.assertIn('await api("/api/item/list?x=1", {"since": "2026-12-06T10:00:00Z"}, "GET")', s4)
+        self.assertIn('await net.wait(_m, { method: "GET", path: "/api/item/list" })', s4)
         self.assertIn('expect(net.find(_m, "/api/item/create")).toHaveLength(0)', s4)
+        self.assertNotIn("expect.", next(l for l in s4.splitlines() if "await api(" in l))
 
     def test_every_candidate_marked(self):
         for sid, code in self.steps.items():
@@ -171,7 +197,7 @@ class PromoteEndToEnd(unittest.TestCase):
 
     def test_short_setup_id_becomes_reference(self):
         """3 位以内的 setup id（这里是 7）在 id 类字段上也换成引用（以前只认 4 位以上的，回放时新造的 id 对不上）。"""
-        self.assertIn("id: setup.d.id", self.steps["s2"])
+        self.assertIn("id: String(setup.d.id)", self.cands("s2"))
 
     def test_short_setup_id_in_start_url(self):
         """起始页里作为路径一段的短 id 也换成 {{d.id}}。"""
@@ -231,6 +257,17 @@ class PromoteHelpers(unittest.TestCase):
         out = self.web.use_setup(code, [("p.id", "12817")], LEAD)
         self.assertIn("`/detail/${setup.p.id}`", out)
         self.assertIn("`${name()} 名字`", out)
+
+    def test_body_long_text_not_hardcoded(self):
+        """请求体里的长文本（邮件正文、富文本）不整段写死：带运行编号的只查填进去的那段在，不带的不比；短的照旧。"""
+        js = self.js([("g.id", "242350504703852926")])
+        tail = "<p>Thanks for your business, we look forward to working with you.</p>"
+        self.assertEqual(js.value({"type": "change_order", "content": f"<p>Hi {LEAD} 改</p>{tail}"}, long=True),
+                         '{ type: "change_order", content: expect.stringContaining(name()) }')
+        self.assertEqual(js.value({"type": "invoice", "content": tail * 2}, long=True), '{ type: "invoice" }', "还原时写回的快照内容不比")
+        self.assertEqual(js.value({"id": "242350504703852926", "name": f"{LEAD} 改名"}, long=True), '{ id: setup.g.id, name: name("改名") }')
+        self.assertEqual(js.value({"note": "a\nb"}, long=True), "{  }", "带换行的也算长文本")
+        self.assertIn(tail, js.value({"content": tail * 2}), "返回值的参考注释（long=False）照旧整段")
 
     def test_no_return(self):
         n = []

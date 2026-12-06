@@ -1090,7 +1090,7 @@ def check_playwright_recording(path: Path, rec: dict, rep: Report, base: str | N
         rep.add(file, "错误", kb.get("step"), "同一步不能既是 known_bug 又是 pending")
     for i, sid in enumerate(ids):
         if i < len(csteps) and sid in blocks:
-            for gap in web.spec_gaps(csteps[i].get("expect"), blocks[sid], text):
+            for gap in web.spec_gaps(csteps[i].get("expect"), blocks[sid], text, qa_common.data_conf(config())["prefix"]):
                 rep.add(file, "提醒", sid, gap)
     if not base:
         return

@@ -13,8 +13,10 @@
   a. promote 跑不通（退出码不为 0）                        → 脚本失败（退出码 1）
   b. setup 造出来、每次运行都会变的值（id、带运行编号的名字）在候选检查里写死了  → 发现：回放时新造的数据对不上
   c. 候选检查放回生成它的那次执行的证据上跑，自己都不过                      → 发现：生成出来就必定失败
+     （对照查询 api(…) 也在这里查：请求体里不能有 expect.* 写法，方法、路径要对得上执行时补发的那个）
+  d. 违反生成规则：等请求用地址片段（net.wait(_m, "/…/")），会认成同前缀的别的接口；要用 { method, path }  → 发现
 
-b、c 是发现，打印出来，不算脚本失败。候选里看页面的行（page.）离线跑不了，跳过并计数。
+b、c、d 是发现，打印出来，不算脚本失败。候选里看页面的行（page.）离线跑不了，跳过并计数。
 """
 from __future__ import annotations
 
@@ -40,6 +42,7 @@ CAND_MARK = "候选（自动）"   # 同 scripts/web.py 的 CAND_MARK
 FROM_RE = re.compile(r"run\s+(\S+?)（AI 执行")
 STEP_RE = re.compile(r"""\bstep\(\s*["'`]([A-Za-z0-9_-]+)["'`]""")
 ID_KEY = re.compile(r"(^|_)id$|^uuid$|Id$", re.I)
+FRAG_WAIT = re.compile(r"""\bnet\.wait\(\s*\w+\s*,\s*["'`]""")
 
 
 def load_json(p: Path, default=None):
@@ -156,7 +159,7 @@ def literal_hits(code: str, v) -> bool:
 
 def check_one(t: Path, q: Path, item: dict, prefix: str, all_values: bool) -> dict:
     out = {"rec_file": item["rec_file"], "run": item["run"], "test": item["test"],
-           "promote_ok": True, "candidates": 0, "page_skipped": 0, "self_fail": [], "setup_literals": [], "notes": [], "steps": {}}
+           "promote_ok": True, "candidates": 0, "page_skipped": 0, "self_fail": [], "setup_literals": [], "rule_breaks": [], "notes": [], "steps": {}}
     code, log, spec = promote(t, item)
     if code != 0 or not spec.exists():
         out["promote_ok"] = False
@@ -178,6 +181,8 @@ def check_one(t: Path, q: Path, item: dict, prefix: str, all_values: bool) -> di
         runnable = []
         for l in cand:
             c = code_of(l)
+            if FRAG_WAIT.search(c):
+                out["rule_breaks"].append({"step": sid, "line": c.strip()[:120], "why": "等请求用了地址片段，会认成同前缀的别的接口"})
             if "page." in c or "page.getBy" in c:
                 out["page_skipped"] += 1
                 continue
@@ -246,15 +251,15 @@ def main() -> None:
         print(json.dumps({"project": str(q), "results": results, "skipped": skipped, "temp": str(t) if a.keep else None}, ensure_ascii=False, indent=2))
         sys.exit(1 if bad else 0)
     print(f"真实语料检查：{q}（{len(results)} 条录制，跳过 {len(skipped)} 条）")
-    print(f"{'录制':<58} {'候选':>4} {'自洽失败':>6} {'写死的setup值':>10} {'看页面跳过':>8}")
+    print(f"{'录制':<58} {'候选':>4} {'自洽失败':>6} {'写死的setup值':>10} {'违反规则':>6} {'看页面跳过':>8}")
     for r in results:
         if not r["promote_ok"]:
             print(f"{r['rec_file']:<58}  promote 失败")
             continue
         mark = "  ← 执行出错" if r.get("eval_error") else ""
-        print(f"{r['rec_file']:<58} {r['candidates']:>4} {len(r['self_fail']):>6} {len(r['setup_literals']):>10} {r['page_skipped']:>8}{mark}")
+        print(f"{r['rec_file']:<58} {r['candidates']:>4} {len(r['self_fail']):>6} {len(r['setup_literals']):>10} {len(r['rule_breaks']):>6} {r['page_skipped']:>8}{mark}")
     tot = lambda k: sum(len(r[k]) if isinstance(r[k], list) else r[k] for r in results if r["promote_ok"])  # noqa: E731
-    print(f"\n合计：候选 {tot('candidates')} 条，自洽失败 {tot('self_fail')} 条，写死的 setup 值 {tot('setup_literals')} 处，看页面的候选跳过 {tot('page_skipped')} 条")
+    print(f"\n合计：候选 {tot('candidates')} 条，自洽失败 {tot('self_fail')} 条，写死的 setup 值 {tot('setup_literals')} 处，违反生成规则 {tot('rule_breaks')} 处，看页面的候选跳过 {tot('page_skipped')} 条")
     for r in bad:
         print(f"\n✗ promote 失败：{r['rec_file']}（run {r['run']} {r['test']}）\n  {r.get('promote_log', '')[-600:]}")
     for r in results:
@@ -266,6 +271,10 @@ def main() -> None:
                 print(f"  {x['step']}  {x['line']}\n        原因：{(x['error'] or '')[:300]}")
         for x in r["notes"]:
             print(f"\n○ 说明：{r['rec_file']} {x['step']}：{x['note']}")
+        if r["rule_breaks"]:
+            print(f"\n● 违反生成规则：{r['rec_file']}（run {r['run']} {r['test']}）")
+            for x in r["rule_breaks"]:
+                print(f"  {x['step']}  {x['line']}\n        {x['why']}")
         if r["setup_literals"]:
             print(f"\n● setup 值写死：{r['rec_file']}（run {r['run']} {r['test']}）")
             for x in r["setup_literals"]:

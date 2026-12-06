@@ -44,7 +44,7 @@ export default async ({ page, step, expect, net, api, snap, name, run, h, cleanu
     const d = page.getByRole("dialog", { name: "Add Tax Rates Option" });
     await d.getByLabel("Name").fill(name("Group"));
     await d.getByRole("button", { name: "Add", exact: true }).click();
-    const [r] = await net.wait(m, "/tax_group/add/");
+    const [r] = await net.wait(m, { method: "POST", path: "/api/tax_group/add/" });
     expect(r.res.code).toBe(0);
     await expect(page.getByText("add tax success.")).toBeVisible();
   });
@@ -53,14 +53,18 @@ export default async ({ page, step, expect, net, api, snap, name, run, h, cleanu
 
 - 用 `web.py promote --run <id> --test t1 --to replays/web/<功能>/<用例文件名>` 从 AI 执行时的步骤脚本（`runs/<id>/t1.steps/`）生成 JSON 和 `.spec.mjs` 草稿，再把每一步的检查补上：从核对通过的证据里提炼，写成 `expect`。去掉只为探索写的代码。
   - 用例有 `setup` 的：执行前 `data.py setup … --test t1` 存下的 `t1.setup.json` 里的 id、名字，在起始页和代码的字符串里自动换成引用（`{{p.id}}`、`setup.p.id`）；字符串里写死的「<前缀> <运行编号>」换成 `${name()}`。换不掉的（数字等）会列出来手改。
-  - 核对通过的步骤，草稿里带「候选（自动）」检查，从这一步的证据里生成：执行时脚本返回的值（`expect(returned).toMatchObject(…)`）、预期里写到的接口和看起来会改数据的接口（`net.wait` 后核对状态、返回的 code、请求体）、`--control` 的对照查询和预期里「没有 …」的请求、结束时开着的弹窗。setup 造的值换成引用，带运行编号的名字换成 `name()`，时间、uuid、长 id 换成正则，布局量出来的数（高度、位置）不要。逐条对照用例的预期核对：对的删掉标记留下，会随环境变的删掉或改成 `snap()`，预期里有、候选没有的自己补；还有标记时 `cases.py lint` 报错。这次没过的步骤（待拍板、已知 bug）不生成，只留 TODO：照这次看到的值写就成了把现状当预期。
+  - 核对通过的步骤，草稿里带「候选（自动）」检查，只生成请求这一类（宁可少、不要错）：
+    - 看起来会改数据的接口，和预期里写到完整路径的接口：`net.wait` 按方法 + 完整路径等到（`{ method, path }`，不会认成同前缀的别的接口），核对状态、返回的 code；改数据的接口再比请求体，发了几次就等几次。路径里有页面上刚建的数据的 id（不是 setup 造的）就不生成，回放时对不上。
+    - `--control` 的对照查询：照执行时的方法、原样的请求体再发一次并等到它，和预期里「没有 …」的请求。
+    - 页面上看得到的（文字、弹窗、列表）不生成，按预期自己写；执行时 `returned` 的值放在一行注释里参考（写法和检查一样：setup 的值是引用、名字是 `name()`）。
+    - setup 造的值换成引用，带运行编号的名字换成 `name()`，时间、uuid、长 id 换成正则。逐条对照用例的预期核对：对的删掉标记留下，不对的删掉；还有标记时 `cases.py lint` 报错。这次没过的步骤（待拍板、已知 bug）不生成，只留 TODO：照这次看到的值写就成了把现状当预期。
   - 待拍板的步骤：`--pending s4,s5` 指定这次没过的；不给就看 `run.json` 里这条用例的步骤结论；`run.json` 还没写时不猜，会提示用 `--pending`。
 - `url`：开始前先打开的页面（相对功能的域名）；可以写 `{{<as>.<字段>}}` 引用 `setup` 造出来的数据，如 `/app/proposal/detail/v2/{{p.id}}`（回放先造数、再打开）；域名、设备按用例的 `target`（`config.yaml` 的 `base`、`device`），角色的登录态见 `executors/playwright/README.md`。
 - 代码拿到的：
   - `page`：Playwright 的 Page。按角色、文字、label 找元素（`getByRole`、`getByLabel`、`getByText`），弹窗里的先找弹窗；不写 UI 库的类名，非用不可的放进项目的 `helpers.mjs`，用 `h.<名字>()` 调。
   - `step(编号, async () => {…})`：编号对上 JSON 的 `steps`。每一步至少一个 `expect`。
   - `expect`：Playwright 的 expect，看得见的用 `await expect(locator).toBeVisible()` / `toHaveText()` / `toHaveValue()` / `toBeChecked()`（会自己等），数据用 `expect(x).toBe()` / `toEqual()` / `toMatchObject()`。
-  - `net`：`net.mark()` 记位置，`await net.wait(m, "/片段/")` 等这之后的请求返回（`{ count: 2 }` 等两个），`net.find(m, "/片段/")` 不等。每项有 `body`（请求体）、`status`、`res`（返回），JSON 都解析好了。「没发请求」：`expect(net.find(m, "/save/")).toHaveLength(0)`，之前先 `await api(…)` 一个查询并 `net.wait` 到它当对照。
+  - `net`：`net.mark()` 记位置，`await net.wait(m, { method: "POST", path: "/…/add/" })` 等这之后这个请求返回（`{ count: 2 }` 等两个），`net.find(m, …)` 不等。请求按方法 + 完整路径（不含域名和 `?` 后面）精确对上；也可以写地址片段 `"/片段/"`，含这一段就算，会认成同前缀的别的接口（`/groups/` 也认 `/groups/add/`），只在「没发请求」这种越宽越严的检查里用。每项有 `body`（请求体）、`status`、`res`（返回），JSON 都解析好了。「没发请求」：`expect(net.find(m, "/save/")).toHaveLength(0)`，之前先 `await api(…)` 一个查询并 `net.wait` 到它当对照。
   - `api(url, body, method)`：用这个角色的登录态调接口，返回 JSON；查当前数据、做对照用。
   - `snap("名字:路径")`：JSON 里 `snapshots` 存的快照（同旧录制，同一次运行只取一次）；环境里会变的值用它，不写死。
   - `name("…")`：「<前缀> <运行编号> …」，界面上填的名字用它，每次回放不同，清理认得出。
@@ -73,6 +77,15 @@ export default async ({ page, step, expect, net, api, snap, name, run, h, cleanu
   - 这一步反而过了：整条判 `resolved?`，可能已经按预期改了，AI 确认后告诉用户去掉待拍板。
   - 拍板之后：确认是 bug 的，用例那一步写 `bug`，录制的 `pending` 换成 `known_bug`；确认不是 bug 的，改用例的预期（录制作废，重新录）。
   - `decision` 写待拍板的问题一句话（必填）；要写 `detail_contains` 的，先回放一遍看失败信息再写，或者在检查里写自定义的失败信息（`expect(x, "…").toBe(…)`）直接用它。`web.py promote` 会把这次执行没过的 `conflict` 步骤列进 `pending`（见上）。
+- 只改共用设置、不造数据的功能（Org 级设置、邮件模板这类，大家共用、测完要和开始前一模一样）：造数接口管不了，用快照和还原。
+  - AI 执行时：
+    - 开始前用 `web.py run` 调查询接口存快照：脚本 `export default async ({ page }) => JSON.parse((await page.fetch("/api/…/query/")).body)`，把打印出来的 `result` 存成 `runs/<id>/snapshot-<名字>.json`。
+    - 每条用例改过的设置，在这条用例的最后一步写回快照里的原值（`page.fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(…) })`）。不要拖到整次运行最后：中途停下时，别人用到的就是改过的。
+    - 整次运行最后再查一次，和快照逐项比，结果写进报告的「测试数据」。
+  - 录制里：JSON 写 `snapshots`（开始前存一份，同一次运行只取一次），然后按保存接口的写法二选一：
+    - 保存接口收的正好是快照里某一段的原样（整个设置对象）：写 `cleanup.restore`，回放不管成败都会比对、不一样就写回（见下面「旧的网页录制」的 `snapshots`、`cleanup`）。
+    - 收的是另一种结构（如只收 `{ type, content }`）：在 `.spec.mjs` 里写 `cleanup("还原 …", async () => { const old = snap("templates:data.2"); await api("/…/update/", { type: old.type, content: old.content }); })`，最后再查一次，和快照不一样就 `return false`（记成清理失败，同目录后面的录制不跑）。
+    - 检查里要比原值的，用 `snap("名字:路径")`，不要把这次看到的内容写死：同事改了设置，回放就会误判失败。`web.py promote` 生成的请求体检查里，长文本（超过 80 个字或带换行）不整段写，带运行编号的只查填进去的那段在。
 - 不用 `page.waitForTimeout` 等时间：等一个看得见的条件或一个请求。
 - 结论：`expect` 不过是 `fail`（`expect.soft` 不过也算）；打不开起始页是 `env`；找不到元素、点不了（等超时、不唯一）是 `miss`；别的错（代码写错）是 `error`；失败那步之后的不再跑（待拍板的步骤除外，见上）。失败的一步留 `<编号>-<步骤>-failed.png`、`<编号>-<步骤>.network.json` 和整条的 `<编号>.trace.zip`（`npx playwright show-trace` 打开，能看每个操作前后的页面）。
 - `cases.py lint` 查：`.spec.mjs` 存在、每一步都有 `step()` 和 `expect`、没有 `waitForTimeout`；`pending` 只能标用例里写了 `conflict`、没写 `bug` 的步骤，`decision` 要写，`detail_contains` 写了就不能还是 TODO；用了 `force: true`、UI 库类名的提醒；预期里引号中的文字没进这一步的代码（`{{run}}` 和 `name()` 对得上的不算）、预期说到请求却没看请求的提醒；和上次提交比少了 `expect`、多了 `toContainText` / `expect.soft`、加了 `known_bug` 或 `pending` 要写 `weaken_note`。

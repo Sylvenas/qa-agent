@@ -14,6 +14,19 @@ description: 测试智能体：在测试环境端到端测 web 功能（含手�
 脚本都在项目目录里跑，从当前目录往上找 `.qa-agent/config.yaml`：`python3 $E/scripts/<脚本>.py …`。
 格式说明在 `$E/docs/`：定范围（字段地图、需求清单、范围图）`scope.md`，用例和功能地图 `tests.md`，知识库 `knowledge.md`，录制 `replays.md`，`run.json` `scripts.md`，报告 `report-template.md`。一次运行的完整步骤见 `$E/README.md`「一次运行怎么走」。
 
+## 已有项目、测一个网页功能：最短路径
+
+项目里已经有 `.qa-agent/`、`doctor.py` 没有 ❌ 时（最常见的情况），按这个顺序做；文档只在做到那一步时读括号里那一节，别的不用先读：
+
+1. 「每次开始前」的 4 步。
+2. `config.yaml` 的 `targets` 加这个功能。页面上会建数据、造数接口（`data/adapter.mjs`）还没有这个类型的，照里面已有的类型补一个，id 一律当字符串传；只改共用设置、不建数据的，按 `docs/replays.md`「只改共用设置、不造数据的功能」存快照、每条用例结束前还原。
+3. 字段地图 → 范围图（`docs/scope.md`「一次怎么走」「字段地图怎么列」）→ 功能地图和用例（`docs/tests.md`「写用例的顺序」「功能地图」，格式照同项目已有功能的用例）→ `cases.py lint`。
+4. 执行（`executors/playwright/README.md`「AI 执行一条用例」）：每条执行完跑 `qa.py brief`，交给后台 agent 核对，接着执行下一条。
+5. 录制（`docs/replays.md`「网页的录制（Playwright）」）：`web.py promote` → 补检查 → `cases.py lint` → `replay.py --verify`。
+6. 收尾：结果图、`report.py`、`knowledge.py apply`（`run.json` 的格式见 `docs/scripts.md`）。
+
+不用读：「第一次在项目里用」、App 和接口路线的文档、旧的网页录制（JSON 动作）、`docs/knowledge.md` 全文。
+
 ## 第一次在项目里用
 
 先在项目目录里跑 `python3 $E/scripts/doctor.py`，按 ❌ 逐项补齐，全绿或只剩 ⚠️ 再开始测。每一项对用户怎么说：
@@ -70,11 +83,11 @@ App 用例（`platform: app`）的执行工具按 `executors` 里的 `app_<devic
    - `stale`、没有录制的：AI 按用例完整执行。
    - `fixed?`：AI 确认已知 bug 是否已修，修了就更新知识、去掉用例的 `known-bug` 标签和录制的 `known_bug`。
    - `resolved?`：待拍板的那一步通过了，AI 确认是不是已经按预期改了，写进报告的「待拍板」请用户确认后去掉。
-3. **核对**：AI 执行的步骤，另起一个 agent 只看证据核对，每个 `expect` 都要给「通过」或「不通过」。给不出确定结论的不算测过：改写这条 `expect`（`cases.py lint` 过了）再测。`state.json` 里 `settle.settled` 为 false 的一步，核对时直接判「证据不全」，退回重取。回放的步骤不用，检查已经写在录制里。
+3. **核对**：AI 执行的步骤，另起 agent 只看证据核对，每个 `expect` 都要给「通过」或「不通过」。**边执行边核对**：一条用例执行完（teardown 之后）就跑 `python3 $E/scripts/qa.py brief --run <id> --test <编号> --case <用例>`，把打印的说明原样交给一个后台 agent，接着执行下一条，不要等全部执行完再核对；结论回来再写进 `run.json`，先核对完的用例可以先存录制。开不了后台 agent 的，全部执行完再一起交。给不出确定结论的不算测过：改写这条 `expect`（`cases.py lint` 过了）再测。`state.json` 里 `settle.settled` 为 false 的一步，核对时直接判「证据不全」，退回重取。回放的步骤不用，检查已经写在录制里。
    - 失败的步骤按这一步的字段判：写了 `bug` 的算已知问题；只有 `conflict` 没有 `bug` 的写进「待拍板」；只有「现状」依据的写「行为变了」，先确认是不是有意改的。
    - 「没有发某个请求」的证据：网络记录要在操作前就开着，操作后再调一次不改数据的查询接口当对照；记录里有对照请求、没有那个保存请求，才算没发。只有一个空的网络记录判不了，不能算通过。
    - 同一个检查修了 3 轮（改用例、改录制或重测）还过不去就停下，把三轮各试了什么写进「待拍板」交给用户，不要继续试。
-4. **录制**：核对完的用例，整条通过的、只在已知 bug 或待拍板（`conflict`）的步骤上失败的，都存成录制，按 `docs/replays.md` 写（网页用例用 `web.py promote` 生成 `.spec.mjs` 草稿：核对通过的步骤带「候选（自动）」检查，逐条对照预期核对后删掉标记，没过的步骤按预期补；待拍板的步骤它会列进 `pending`；App 用例用 `device.py promote`）；检查从核对通过的证据里提炼成确定条件，环境里会变的值用快照引用，不写死，不用 `sleep`。写完先跑 `cases.py lint <录制>`，再跑 `replay.py <录制或目录> --verify`：每条录制各自定型，没定型的单独修，不影响别的。
+4. **录制**：核对完的用例，整条通过的、只在已知 bug 或待拍板（`conflict`）的步骤上失败的，都存成录制，按 `docs/replays.md` 写（网页用例用 `web.py promote` 生成 `.spec.mjs` 草稿：核对通过的步骤带「候选（自动）」的请求检查，逐条对照预期核对后删掉标记；页面上看得到的和没过的步骤按预期写；待拍板的步骤它会列进 `pending`；App 用例用 `device.py promote`）；检查从核对通过的证据里提炼成确定条件，环境里会变的值用快照引用，不写死，不用 `sleep`。写完先跑 `cases.py lint <录制>`，再跑 `replay.py <录制或目录> --verify`：每条录制各自定型，没定型的单独修，不影响别的。
 5. **不能改弱**：为了让用例或录制通过而删预期、加 known-bug、把依据降成现状、放宽检查的，`cases.py lint` 会报错。先把改动和原因给用户看，用户同意后才写 `weaken_note`。
 
 ## 收尾

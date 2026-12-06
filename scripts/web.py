@@ -217,26 +217,57 @@ def named(lit: str, code: str) -> bool:
     return not suffix or suffix in code
 
 
-def spec_gaps(expect, body: str, whole: str = "") -> list[str]:
-    """预期里回放没检查的：引号里的文字没出现在这一步的代码里（也看代码开头定义的常量、函数）；预期说到请求，代码里却没看请求。"""
+SETUP_EXPR = r"(?:String\(|Number\()?setup\.([A-Za-z_][\w.\[\]]*)\)?"
+
+
+def render(code: str, prefix: str) -> str:
+    """把代码里生成文字的写法换成预期里的写法，好和预期里引号中的文字对上：
+    name("取消") → 「<前缀> {{run}} 取消」，setup.g.name → 「{{g.name}}」（模板字符串的 ${…} 里的也换，去掉 ${ }）。"""
+    lead = f"{prefix} {{{{run}}}}"
+    t = re.sub(r"""\$\{\s*name\(\s*(["'`])((?:\\.|(?!\1).)*)\1\s*\)\s*\}""", lambda m: f"{lead} {m.group(2)}", code)
+    t = re.sub(r"\$\{\s*name\(\s*\)\s*\}", lead, t)
+    t = re.sub(r"\$\{\s*" + SETUP_EXPR + r"\s*\}", lambda m: "{{" + m.group(1) + "}}", t)
+    t = re.sub(r"""\bname\(\s*(["'`])((?:\\.|(?!\1).)*)\1\s*\)""", lambda m: f'"{lead} {m.group(2)}"', t)
+    t = re.sub(r"\bname\(\s*\)", f'"{lead}"', t)
+    t = re.sub(r"\b" + SETUP_EXPR, lambda m: "{{" + m.group(1) + "}}", t)
+    # 用 + 拼起来的："a" + "b"、setup.d.name + " ($15.00)" 连成一段
+    t = re.sub(r"""(["'`])\s*\+\s*(["'`])""", "", t)
+    t = re.sub(r"""\}\}\s*\+\s*["'`]""", "}}", t)
+    return re.sub(r"""["'`]\s*\+\s*\{\{""", "{{", t)
+
+
+def templated(lit: str, code: str) -> bool:
+    """代码里拼出来的文字（模板字符串，如 `Edit ${n} Email Template`）能拼成预期里的这段：${…} 当任意文字，固定部分至少 4 个字。"""
+    for m in re.finditer(r"`((?:\\.|[^`\\])*)`", code):
+        parts = re.split(r"\$\{[^}]*\}", m.group(1))
+        if len(parts) < 2 or sum(len(x.strip()) for x in parts) < 4:
+            continue
+        if re.fullmatch(".+?".join(re.escape(x) for x in parts), lit, re.S):
+            return True
+    return False
+
+
+def spec_gaps(expect, body: str, whole: str = "", prefix: str = "AI-QA") -> list[str]:
+    """预期里回放没检查的：引号里的文字没出现在这一步的代码里（也看代码开头定义的常量、函数）；预期说到请求，代码里却没看请求。
+    代码里用 name()、setup.<as>.<字段>、模板字符串拼出来的文字也算出现了。"""
     if not expect:
         return []
     text = expect if isinstance(expect, str) else json.dumps(expect, ensure_ascii=False)
     first = STEP_RE.search(whole)
     seen = loose(body + "\n" + (whole[:first.start()] if first else ""))
+    shown = render(seen, prefix)
     out = []
     for m in QUOTE_RE.finditer(text):
         lit = next(g for g in m.groups() if g)
-        if lit not in seen and not REQUEST_RE.search(lit) and not named(lit, seen):
-            out.append(f"预期里的「{lit}」回放不检查")
+        if lit in seen or lit in shown or REQUEST_RE.search(lit) or named(lit, seen) or templated(lit, shown):
+            continue
+        out.append(f"预期里的「{lit}」回放不检查")
     looks = re.compile(r"\bnet\.(wait|find)\(|\bapi\(")
     via_helper = any(re.search(rf"\b{re.escape(n)}\(", body) for n in helper_checks(whole, looks)) if whole else False
     if REQUEST_RE.search(text) and not looks.search(body) and not via_helper:
         out.append("预期说到请求或接口，这一步的代码没看请求（net.wait / net.find）也没调接口（api）")
     return out
 
-
-# ---------- 会话 ----------
 
 def web_dir(run_dir: Path) -> Path:
     d = run_dir / ".web"
@@ -487,6 +518,7 @@ VOLATILE = [  # 每次运行都会变的：换成正则
 IDENT = re.compile(r"[A-Za-z_$][\w$]*")
 LAYOUT_KEY = re.compile(r"height|width|^top$|^left$|^bottom$|^right$|offset|scroll|^x$|^y$|^size$|px$|rect|bbox", re.I)  # 布局量出来的数，换个窗口就变
 ID_KEY = re.compile(r"(?:^|_)(?:id|ids|ID|IDS)$|[a-z0-9](?:Id|Ids|ID)$")  # id 类字段：id、user_id、productId（不认 paid 这种）
+LONG_TEXT = 80  # 请求体里超过这么长的文本不整段比（见 JS.value 的 long）
 
 
 def is_long(v: str) -> bool:
@@ -570,7 +602,11 @@ class JS:
             return r if as_name else f"expect.stringMatching({r})"
         return json.dumps(s, ensure_ascii=False)
 
-    def value(self, v, depth: int = 0, key: str | None = None) -> str:
+    def value(self, v, depth: int = 0, key: str | None = None, long: bool = False) -> str | None:
+        """long=True（请求体用）：长文本（超过 80 个字或带换行，如邮件正文、富文本）不整段写进检查——里面多半混着环境里的内容，
+        别人一改就误判失败。带运行编号的写成 expect.stringContaining(name())，只查填进去的那段在；不带的这个字段不比（返回 None）。"""
+        if long and isinstance(v, str) and (len(v) > LONG_TEXT or "\n" in v) and not self.exact(v, key):
+            return "expect.stringContaining(name())" if self.lead in v else None
         if v is None or isinstance(v, bool):
             return json.dumps(v)
         if isinstance(v, int):
@@ -583,14 +619,17 @@ class JS:
         if isinstance(v, str):
             return self.string(v, key=key)
         if isinstance(v, list):
-            return "[" + ", ".join(self.value(x, depth + 1, key) for x in v) + "]"
+            return "[" + ", ".join(self.value(x, depth + 1, key, long) or "expect.anything()" for x in v) + "]"
         if isinstance(v, dict):
             items = []
             for k, x in v.items():
                 if LAYOUT_KEY.search(str(k)):
                     continue
+                code = self.value(x, depth + 1, str(k), long)
+                if code is None:
+                    continue
                 name = k if IDENT.fullmatch(str(k)) else json.dumps(str(k), ensure_ascii=False)
-                items.append(f"{name}: {self.value(x, depth + 1, str(k))}")
+                items.append(f"{name}: {code}")
             return "{ " + ", ".join(items) + " }"
         return json.dumps(str(v), ensure_ascii=False)
 
@@ -617,71 +656,87 @@ def path_of(url: str) -> str:
     return re.sub(r"^https?://[^/]+", "", url).split("?")[0]
 
 
+def mentions(text: str, p: str) -> bool:
+    """预期里写到了这个接口：整段路径出现，前后不接着别的路径字符（/groups/ 不算写到了 /groups/add/）。"""
+    return bool(re.search(rf"(?<![\w/.-]){re.escape(p)}(?![\w/.-])", text)) or bool(p.endswith("/") and re.search(rf"(?<![\w/.-]){re.escape(p[:-1])}(?![\w/.-])", text))
+
+
+def path_code(p: str, js: JS) -> str | None:
+    """请求路径写进录制：setup 造的 id 换成引用；还有别的每次会变的段（页面上刚建的数据的 id）就不生成（回放时对不上）。"""
+    code = use_setup(json.dumps(p, ensure_ascii=False), js.values, js.lead)
+    rest = p.replace(js.lead, "")
+    for _, v in js.values:
+        rest = rest.replace(v, "") if is_long(v) else short_sub(rest, v, "")
+    return None if js.volatile(rest) or re.search(r"/\d+(?=/|$)", rest) else code
+
+
 def candidates(run_dir: Path, test: str, sid: str, expect_text: str, js: JS, returned: int) -> tuple[list[str], list[str]]:
-    """一步的候选检查：(要放在步骤开头的行, 放在操作后面的行)。只给核对通过的步骤用。"""
+    """一步的候选检查：(要放在步骤开头的行, 放在操作后面的行)。只给核对通过的步骤用。
+    宁可少、不要错：只生成按真实语料统计留得下来的几类，并且请求按方法 + 完整路径精确对上。
+    执行时脚本返回的值、结束时开着的弹窗不再生成检查（以前生成的几乎全被删改：返回值里混着随环境变的数，弹窗标题和预期重复）。"""
     head: list[str] = []
     tail: list[str] = []
     base = run_dir / f"{test}-{sid}"
     expect_text = str(expect_text or "")
-    # 1. 执行时脚本返回的值（核对时看过的）
+    # 1. 执行时脚本返回的值：只放一行参考注释（不是候选，不用逐条处理），检查按预期自己写
     extra = base.with_name(base.name + ".extra.json")
     if returned == 1 and extra.exists():
         ex = json.loads(extra.read_text(encoding="utf-8"))
         val = ex.get("result")
         if not ex.get("error") and val is not None:
-            code = js.value(val)
-            if len(code) <= 1500:
-                how = "toMatchObject" if isinstance(val, (dict, list)) else "toEqual"
-                tail.append(f"    expect(returned).{how}({code}); // {CAND_MARK}：执行时脚本返回的值；会随环境变的（列表总数、别人的数据）删掉或改成 snap()")
-            else:
-                tail.append(f"    // {CAND_MARK}：执行时返回的值太大（{len(code)} 字符），没生成检查，挑要紧的字段自己写")
-    # 2. 请求：预期里写到的接口，和看起来会改数据的接口；--control 补发的对照请求另算
+            shown = js.value(val).replace("\n", " ")   # 和检查一样的写法：setup 的值是引用、名字是 name()，抄过去也对
+            tail.append(f"    // 执行时 returned = {shown[:300]}{' …' if len(shown) > 300 else ''}（参考：按预期写检查，随环境变的数不要写死）")
+    # 2. 请求：看起来会改数据的接口，和预期里写到完整路径的接口；按方法 + 路径分组。--control 补发的对照请求另算
     net_file = base.with_name(base.name + ".network.json")
     meta_file = run_dir / f"{test}.steps" / f"{sid}.meta.json"
     meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {}
     reqs = json.loads(net_file.read_text(encoding="utf-8")) if net_file.exists() else []
-    picked: dict[str, list[dict]] = {}
+    picked: dict[tuple[str, str], list[dict]] = {}
     for r in reqs:
         if r.get("control") or r.get("mocked"):
             continue
         p = path_of(r.get("url", ""))
-        if p and (p in expect_text or WRITE_RE.search(p)):
-            picked.setdefault(p, []).append(r)
+        if p and (WRITE_RE.search(p) or mentions(expect_text, p)):
+            picked.setdefault(((r.get("method") or "GET").upper(), p), []).append(r)
     n = 0
-    for p, rs in picked.items():
+    waits = 0
+    for (method, p), rs in picked.items():
+        pc = path_code(p, js)
+        if pc is None:
+            continue
         n += 1
+        waits += 1
         r = rs[0]
         v = f"_r{n}"
-        count = f", {{ count: {len(rs)} }}" if len(rs) > 1 else ""
-        tail.append(f"    const [{v}] = await net.wait(_m, {json.dumps(p)}{count}); // {CAND_MARK}：执行时发了 {len(rs)} 次 {r.get('method')} {p}")
+        write = bool(WRITE_RE.search(p))
+        count = f", {{ count: {len(rs)} }}" if write and len(rs) > 1 else ""  # 读接口发几次随页面刷新变，只等一个
+        tail.append(f"    const [{v}] = await net.wait(_m, {{ method: {json.dumps(method)}, path: {pc} }}{count}); // {CAND_MARK}：执行时发了 {len(rs)} 次")
         if r.get("status") is not None:
             tail.append(f"    expect({v}.status).toBe({r['status']}); // {CAND_MARK}")
         res = parse_json(r.get("body"))
         if isinstance(res, dict) and "code" in res:
             tail.append(f"    expect({v}.res?.code).toBe({js.value(res['code'])}); // {CAND_MARK}")
         body = clean_body(parse_json(r.get("postData")))
-        if isinstance(body, dict) and body:
-            code = js.value(body)
-            if len(code) <= 1200:
+        if write and isinstance(body, dict) and body:  # 读接口的请求体（分页、排序）多半不是这一步要看的
+            code = js.value(body, long=True)
+            if code and code != "{  }" and len(code) <= 1200:
                 tail.append(f"    expect({v}.body).toMatchObject({code}); // {CAND_MARK}：请求体（去掉了时间、uuid 这类每次会变的字段）")
     if meta.get("control"):
         c = meta["control"]
-        tail.append(f"    await api({json.dumps(c.get('url'))}, {js.value(c.get('body') or {})}); // {CAND_MARK}：执行时的对照查询（证明网络记录开着）")
+        url = str(c.get("url") or "")
+        method = str(c.get("method") or "POST").upper()   # 和 evidence.mjs 的 api() 默认一样
+        body = use_setup(json.dumps(c.get("body") or {}, ensure_ascii=False), js.values, js.lead)  # 原样发：请求体里不能放 expect.* 检查写法
+        cp = path_code(path_of(url), js)
+        tail.append(f"    await api({use_setup(json.dumps(url, ensure_ascii=False), js.values, js.lead)}, {body}, {json.dumps(method)}); // {CAND_MARK}：执行时的对照查询")
+        if cp is not None:
+            tail.append(f"    await net.wait(_m, {{ method: {json.dumps(method)}, path: {cp} }}); // {CAND_MARK}：对照请求录到了，说明网络记录开着")
         banned = re.findall(r"没有\s*(?:(?:POST|GET|PUT|DELETE|PATCH)\s+)?(/[\w/.\-{}]+)", expect_text)
         for b in dict.fromkeys(banned):
-            tail.append(f"    expect(net.find(_m, {json.dumps(b)})).toHaveLength(0); // {CAND_MARK}：预期里说没发这个请求")
+            tail.append(f"    expect(net.find(_m, {json.dumps(b)})).toHaveLength(0); // {CAND_MARK}：预期里说没发这个请求（片段匹配，越宽越严）")
         if not banned:
             tail.append(f"    // {CAND_MARK}：预期里没写出没发的是哪个请求，补上：net.find(_m, \"/…/\") 应为空")
-    if picked or meta.get("control"):
+    if waits or meta.get("control"):
         head.append(f"    const _m = net.mark(); // {CAND_MARK}：从这里开始记这一步的请求")
-    # 3. 这一步结束时开着的弹窗
-    state_file = base.with_name(base.name + ".state.json")
-    if state_file.exists():
-        st = json.loads(state_file.read_text(encoding="utf-8"))
-        for d in st.get("dialogs") or []:
-            title = str(d.get("title") or "").strip()
-            if title:
-                tail.append(f"    await expect(page.getByRole(\"dialog\", {{ name: {js.string(title, as_name=True)} }})).toBeVisible(); // {CAND_MARK}：这一步结束时开着的弹窗")
     return head, tail
 
 
@@ -855,8 +910,8 @@ def cmd_promote(q: Path, cfg: dict, a) -> int:
         elif s.get("expect"):
             out += tail
             n_cand += sum(1 for l in tail if CAND_MARK in l and "TODO" not in l and "expect" in l)
-            if not tail:
-                out.append("    // TODO 检查：从核对通过的证据里提炼（这一步没有能自动生成的）")
+            if not any(CAND_MARK in l for l in tail):
+                out.append("    // TODO 检查：按用例的预期写（这一步没有能自动生成的）")
         out.append("  });")
     out.append("};")
     to.parent.mkdir(parents=True, exist_ok=True)
@@ -883,8 +938,9 @@ def cmd_promote(q: Path, cfg: dict, a) -> int:
         print(f"  ⚠ 写了 conflict 的步骤 {'、'.join(unsure)}：run.json 里还没有这条用例的步骤结论，不知道这次过没过，没标 pending。这次没过的用 --pending {','.join(unsure)}（只写没过的）重新生成；")
     if spec.name.endswith(".draft.mjs"):
         print(f"  已有的 {to.name}.spec.mjs 没动，草稿在 {spec.name}，要用的部分自己拷过去；")
-    print(f"  1. 生成了 {n_cand} 条候选检查（标着「{CAND_MARK}」：执行时返回的值、请求体和返回、对照查询、弹窗）。逐条对照用例的预期核对：")
-    print("     对的删掉标记留下；会随环境变的删掉或改成 snap()；预期里有、候选没有的自己补。还有标记时 cases.py lint 报错。没过的步骤只留了 TODO，按预期写；")
+    print(f"  1. 生成了 {n_cand} 条候选检查（标着「{CAND_MARK}」）：只有请求（按方法 + 完整路径等到、状态、返回的 code、改数据接口的请求体）和对照查询。")
+    print("     对的删掉标记留下，不对的删掉；页面上看得到的（文字、弹窗、列表）按预期自己写，执行时 returned 的值在注释里供参考。")
+    print("     还有标记时 cases.py lint 报错。没过的步骤只留了 TODO，按预期写；")
     if rec.get("known_bug") or rec.get("pending"):
         print("  2. 已知 bug、待拍板的那一步：照样按用例的预期写检查（不要改成现状）；这一步里任何一条检查没过都算命中。")
         print("     同一步里还有别的检查、只想让其中一条算的，才在 known_bug / pending 里写 detail_contains（预期失败信息里的一段）；")

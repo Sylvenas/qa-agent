@@ -4,13 +4,15 @@
 //   const net = netLog(page, { hosts });       // hosts：项目测试环境的域名（qa.py env 的 hosts），跨域名的接口请求也留
 //   const m = net.mark();                        // 记个位置
 //   …操作…
-//   const [r] = await net.wait(m, "/tax_group/add/");   // 等这之后第一个地址含这段的请求返回；{ count: 2 } 等两个
+//   const [r] = await net.wait(m, { method: "POST", path: "/tax_group/add/" });   // 等这之后这个请求返回；{ count: 2 } 等两个
 //   r.body（请求体，JSON 已解析）、r.status、r.res（返回，JSON 已解析）、r.mocked（是假数据时是规则名）
 //   net.find(m, "/delete/")                      // 不等，取这之后已经发出的（含还没返回的，done 为 false）
+// 请求的写法见 ../web/req.mjs：{ method, path } 精确匹配；字符串是地址片段（含这一段就算，会认成同前缀的别的接口，只用在「没发」这种越宽越严的检查）。
 //
 // 只留和页面同一主域名、或者 hosts 里的域名的请求；第三方的统计、埋点不留。
 
 import { eventBus } from "../web/evidence.mjs";
+import { reqMatch, reqName } from "../web/req.mjs";
 
 const parse = (s) => { if (s == null) return s; try { return JSON.parse(s); } catch { return s; } };
 const siteOf = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return ""; } };
@@ -54,12 +56,12 @@ export function netLog(page, { hosts = [] } = {}) {
       wake();
     }
   });
-  const pick = (m, frag) => list.slice(m).filter((r) => r.url.includes(frag));
+  const pick = (m, spec) => list.slice(m).filter((r) => reqMatch(r, spec));
   const api = {
     mark: () => list.length,
     all: () => list,
     find: (m, frag) => pick(m, frag),
-    // 等 m 之后地址含 frag、已经返回的请求凑够 count 个，返回它们；到 timeout 还不够就报错
+    // 等 m 之后对得上 spec（见 req.mjs）、已经返回的请求凑够 count 个，返回它们；到 timeout 还不够就报错
     async wait(m, frag, { count = 1, timeout = 15000 } = {}) {
       const t0 = Date.now();
       for (;;) {
@@ -67,7 +69,7 @@ export function netLog(page, { hosts = [] } = {}) {
         if (got.length >= count) return got;
         if (Date.now() - t0 > timeout) {
           const sent = pick(m, frag);
-          throw new Error(`等请求 ${frag} 超时（${timeout}ms）：要 ${count} 个返回的，${sent.length ? `发出了 ${sent.length} 个、返回了 ${got.length} 个` : "一个都没发出"}`);
+          throw new Error(`等请求 ${reqName(frag)} 超时（${timeout}ms）：要 ${count} 个返回的，${sent.length ? `发出了 ${sent.length} 个、返回了 ${got.length} 个` : "一个都没发出"}`);
         }
         await new Promise((res) => { const w = () => { waiters.delete(w); res(); }; waiters.add(w); setTimeout(w, 200); });
       }
