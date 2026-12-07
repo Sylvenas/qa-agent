@@ -1,0 +1,56 @@
+SKILL.md
+  08d62a1b08ad3e11 74
+README.md
+  08d62a1b08ad3e11 91-100
+VERSION
+  08d62a1b08ad3e11 1
+tests/test_project_executor.py
+  08d62a1b08ad3e11 1-109
+CHANGELOG.md
+  08d62a1b08ad3e11 5-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.2.8-ntes.10",
+  "base_commit_sha": "b2dc010a016ecd6727c0f952b021028eb4b2f630",
+  "prompts": {
+    "08d62a1b08ad3e11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c09a8ab-a8f0-4060-b634-3d08e7377b28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ZXT",
+      "messages": [],
+      "total_additions": 128,
+      "total_deletions": 3,
+      "accepted_lines": 128,
+      "overriden_lines": 0,
+      "per_file_stats": {
+        "VERSION": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "tests/test_project_executor.py": {
+          "additions": 109,
+          "accepted_lines": 109
+        },
+        "SKILL.md": {
+          "additions": 1,
+          "deletions": 1,
+          "accepted_lines": 1
+        },
+        "README.md": {
+          "additions": 10,
+          "deletions": 1,
+          "accepted_lines": 10
+        },
+        "CHANGELOG.md": {
+          "additions": 7,
+          "accepted_lines": 7
+        }
+      }
+    }
+  }
+}
