@@ -514,6 +514,8 @@ def recordings() -> dict[str, Path]:
     """用例相对路径（tests/...）→ 录制文件。"""
     out = {}
     for p in sorted(REPLAYS.rglob("*.json")):
+        if qa_common.is_sidecar(p):
+            continue
         try:
             case = json.loads(p.read_text(encoding="utf-8")).get("case")
         except (json.JSONDecodeError, AttributeError):
@@ -667,6 +669,14 @@ def check_case(case: Case, rep: Report, base: str | None, untracked: list[str]) 
             rep.add(file, "错误", "", f"config.yaml 的 executors 里没有 app_{dev} 或 app：不知道用哪个执行工具")
         elif (execs.get(f"app_{dev}") or execs.get("app")) == "agent-device" and dev not in (config().get("agent_device") or {}):
             rep.add(file, "错误", "", f"用 agent-device，但 config.yaml 的 agent_device 里没有 {dev}（device、app）")
+        elif (execs.get(f"app_{dev}") or execs.get("app")) != "agent-device":   # 项目自己的执行工具
+            name = execs.get(f"app_{dev}") or execs.get("app")
+            ex = qa_common.project_executor(QA, name)
+            if ex is None:
+                rep.add(file, "错误", "", f"executors 里写的 {name} 找不到：引擎没有这个执行工具，项目里也没有 executors/{name}/executor.py")
+            elif hasattr(ex, "lint_case"):
+                for lv, sid, msg in ex.lint_case(d, config()) or []:
+                    rep.add(file, lv, sid or "", msg)
         if d.get("mock") is not None:
             if (execs.get(f"app_{dev}") or execs.get("app")) != "agent-device":
                 rep.add(file, "错误", "", "App 用例的 mock 只有 agent-device 这条执行路线支持（走 mitmproxy 代理）")
@@ -951,6 +961,9 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
         rep.add(file, "错误", "", f"对应的用例 {case} 不存在")
     if rec.get("pending") and rec.get("driver") != "playwright":
         rep.add(file, "错误", "", "pending（待拍板的步骤）目前只有网页的 Playwright 录制（.spec.mjs）支持")
+    if rec.get("driver") and rec["driver"] not in qa_common.BUILTIN_DRIVERS:
+        check_project_recording(path, rec, rep, base, untracked)
+        return
     if rec.get("driver") == "agent-device":
         check_device_recording(path, rec, rep, base, untracked)
         return
@@ -1008,6 +1021,39 @@ def check_recording(path: Path, rep: Report, base: str | None, untracked: list[s
         weak.append("加了 known_bug（失败不再算新问题）")
     if weak and renamed:
         weak[0] = f"（和 {renamed} 比，看起来是改名）" + weak[0]
+    report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
+
+
+def check_project_recording(path: Path, rec: dict, rep: Report, base: str | None, untracked: list[str]) -> None:
+    """项目自己的执行工具的录制：通用的（已知 bug 那一步在不在、有没有改弱）这里查，格式细节转交给它的 lint_recording。"""
+    file = show(path)
+    ex = qa_common.project_executor(QA, rec["driver"])
+    if ex is None:
+        rep.add(file, "错误", "", f"driver「{rec['driver']}」找不到执行工具：引擎自带 {'、'.join(qa_common.BUILTIN_DRIVERS)}，"
+                                  f"项目自己的放 executors/{rec['driver']}/executor.py")
+        return
+    ids = [s.get("id") for s in rec["steps"] if isinstance(s, dict)]
+    kb = rec.get("known_bug")
+    if kb and kb.get("step") not in ids:
+        rep.add(file, "错误", "", f"known_bug.step {kb.get('step')} 不在 steps 里")
+    old_json = base_text(path, base) if base else None
+    out = {}
+    if hasattr(ex, "lint_recording"):
+        out = ex.lint_recording(path, rec, (lambda p: base_text(p, base)) if base and old_json is not None else None) or {}
+        for lv, sid, msg in out.get("problems") or []:
+            rep.add(file, lv, sid or "", msg)
+    if not base:
+        return
+    if old_json is None:
+        untracked.append(file)
+        return
+    try:
+        old = json.loads(old_json)
+    except json.JSONDecodeError:
+        old = {}
+    weak = list(out.get("weak") or [])
+    if rec.get("known_bug") and not old.get("known_bug"):
+        weak.append("加了 known_bug（失败不再算新问题）")
     report_weakening(rep, file, weak, rec.get("weaken_note"), old.get("weaken_note"))
 
 
@@ -1535,7 +1581,7 @@ def looks_like_recording(p: Path) -> bool:
 
 def collect(paths: list[str]) -> tuple[list[Path], list[Path]]:
     if not paths:
-        return all_case_files(), sorted(REPLAYS.rglob("*.json"))
+        return all_case_files(), sorted(x for x in REPLAYS.rglob("*.json") if not qa_common.is_sidecar(x))
     case_files, rec_files = [], []
     for raw in paths:
         p = resolve(raw)

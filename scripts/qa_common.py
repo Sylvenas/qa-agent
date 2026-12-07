@@ -31,6 +31,56 @@ def cmd(script: str) -> str:
     return f"python3 {SKILL_HOME}/scripts/{script}"
 
 
+BUILTIN_DRIVERS = ("playwright", "agent-device", "hurl")   # 引擎自带的录制执行工具（录制 JSON 的 driver）
+_EXECUTORS: dict[tuple[str, str], object] = {}
+
+
+def project_executor(qa: Path, name: str | None):
+    """项目自己的执行工具（某个 App 自己的测试服务这类，不进引擎）：`.qa-agent/executors/<名字>/executor.py`。
+    没有这个文件返回 None。引擎按名字把回放、录制检查、自检转交给它，它可以有这些（都可选）：
+      replay_case(qa, cfg, rec, rec_path, run_dir, run_id, test_id, timeout) -> {verdict, detail, steps, cleanup}
+      lint_recording(path, rec, old) -> {"problems": [(级别, 步骤, 说明)], "weak": [说明]}；old(p) 给出 p 在上次提交里的内容（没有就 None）
+      lint_case(case, cfg) -> [(级别, 步骤, 说明)]
+      doctor(qa, cfg) -> [("ok" | "warn" | "fail", 说明, 下一步)]
+    加载时引擎的 scripts/ 在 sys.path 里，可以直接 import qa_common、accounts 等。"""
+    if not name:
+        return None
+    key = (str(qa), str(name))
+    if key not in _EXECUTORS:
+        f = qa / "executors" / str(name) / "executor.py"
+        mod = None
+        if f.exists():
+            import importlib.util
+            scripts = str(Path(__file__).resolve().parent)
+            if scripts not in sys.path:
+                sys.path.insert(0, scripts)
+            if str(f.parent) not in sys.path:
+                sys.path.insert(0, str(f.parent))   # 它自己目录里的模块（executor.py 旁边的脚本）
+            spec = importlib.util.spec_from_file_location(f"qa_project_executor_{re.sub(r'[^A-Za-z0-9_]', '_', str(name))}", f)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        _EXECUTORS[key] = mod
+    return _EXECUTORS[key]
+
+
+def project_executors(qa: Path) -> dict[str, object]:
+    d = qa / "executors"
+    names = sorted(p.parent.name for p in d.glob("*/executor.py")) if d.is_dir() else []
+    return {n: m for n in names if (m := project_executor(qa, n))}
+
+
+def is_sidecar(p: Path) -> bool:
+    """录制的附带文件（如 <名字>.expected.json）：两段后缀、里面又不是录制（没有 case 和 steps）。扫目录找录制时跳过。"""
+    if len(p.suffixes) < 2:
+        return False
+    try:
+        import json
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False
+    return not (isinstance(d, dict) and isinstance(d.get("steps"), list) and "case" in d)
+
+
 def find_project(start: Path | None = None) -> Path | None:
     env = os.environ.get("QA_AGENT_PROJECT")
     if env:

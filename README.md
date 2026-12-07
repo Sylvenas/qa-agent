@@ -88,7 +88,16 @@ python3 ~/.claude/skills/qa-agent/scripts/init.py --web https://test.example.com
 | `executors/agent-device/` | iOS App 和 App 里的网页（WebView）：会话、取证（`scripts/device.py`）、mitmproxy 代理的插件（`proxy_addon.py`，证据和 mock）、`.ad` 录制回放 |
 | `executors/http/` | 接口测试：规划中 |
 
-项目专用的执行工具（比如某个 App 自己的 MCP）放项目的 `.qa-agent/executors/<名字>/`。
+项目专用的执行工具（比如某个 App 自己的测试服务）放项目的 `.qa-agent/executors/<名字>/`，不进引擎：
+
+- `config.yaml` 的 `executors` 里写它的名字（如 `app: <名字>`），录制 JSON 的 `driver` 也写这个名字。
+- 目录里放 `executor.py`，引擎按名字加载它，把这些转交过去（都可选）：
+  - `replay_case(qa, cfg, rec, rec_path, run_dir, run_id, test_id, timeout)`：回放一条录制，返回 `{verdict, detail, steps, cleanup}`，和引擎自带的回放一样；`replay.py` 照常重跑、判已知 bug、出报告。
+  - `lint_recording(path, rec, old)`：检查录制的格式，返回 `{"problems": [(级别, 步骤, 说明)], "weak": [比上次提交改弱的地方]}`；`old(p)` 给出文件在上次提交里的内容。
+  - `lint_case(case, cfg)`：检查用例（设备、配置齐不齐），返回 `[(级别, 步骤, 说明)]`。
+  - `doctor(qa, cfg)`：自检，返回 `[("ok" | "warn" | "fail", 说明, 下一步)]`。
+- 加载时引擎的 `scripts/` 在 `sys.path` 里，可以直接 `import qa_common`、`accounts`。操作、取证、存录制的命令行脚本和说明（`README.md`）也放在这个目录。
+- 录制的附带文件用两段后缀（如 `<名字>.expected.json`）：扫目录找录制时会跳过。
 
 ## 改引擎
 

@@ -262,7 +262,7 @@ def main() -> None:
     files: list[Path] = []
     for p in args.paths:
         path = Path(p) if Path(p).is_absolute() else QA / p
-        files += sorted(path.glob("*.json")) if path.is_dir() else [path]
+        files += sorted(x for x in path.glob("*.json") if not qa_common.is_sidecar(x)) if path.is_dir() else [path]
     if not files:
         sys.exit("没有找到录制文件")
     cfg = qa_common.config(QA)
@@ -327,6 +327,21 @@ def main() -> None:
                         res["cleanup"] = (first.get("cleanup") or []) + (res.get("cleanup") or [])
                         if res["verdict"] in ("pass", "pending"):
                             res["verdict"], res["detail"] = "flaky", f"第一次：{first.get('detail')}"
+                elif rec.get("driver") and rec["driver"] not in qa_common.BUILTIN_DRIVERS:
+                    # 项目自己的执行工具（.qa-agent/executors/<driver>/executor.py）
+                    ex = qa_common.project_executor(QA, rec["driver"])
+                    if not ex or not hasattr(ex, "replay_case"):
+                        res = {"verdict": "error", "steps": [], "cleanup": [],
+                               "detail": f"录制的 driver「{rec['driver']}」没有能回放它的执行工具：引擎自带 {'、'.join(qa_common.BUILTIN_DRIVERS)}，"
+                                         f"项目自己的放 executors/{rec['driver']}/executor.py（要有 replay_case）"}
+                    else:
+                        res = ex.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id, args.timeout)
+                        if retry_ok(rec, res, args):
+                            first = res
+                            res = ex.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id + "-retry", args.timeout)
+                            res["cleanup"] = (first.get("cleanup") or []) + (res.get("cleanup") or [])
+                            if res["verdict"] == "pass":
+                                res["verdict"], res["detail"] = "flaky", f"第一次：{first.get('detail')}"
                 elif rec.get("driver") == "agent-device":
                     import device
                     res = device.replay_case(QA, cfg, rec, f, run_dir, run_id, test_id, args.timeout)

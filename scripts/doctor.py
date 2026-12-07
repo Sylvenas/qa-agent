@@ -262,6 +262,15 @@ def check_project(qa: Path, has_ego: bool, login: bool, executor: str = "playwri
         ok(f"代码仓库 {len(cfg['code'])} 个都找得到")
     if cfg.get("agent_device") or "agent-device" in (cfg.get("executors") or {}).values():
         check_agent_device(qa)
+    for name, ex in qa_common.project_executors(qa).items():   # 项目自己的执行工具（.qa-agent/executors/<名字>/executor.py）
+        if not hasattr(ex, "doctor"):
+            ok(f"项目的执行工具 {name}")
+            continue
+        try:
+            for level, msg, nxt in ex.doctor(qa, cfg) or []:
+                {"ok": lambda: ok(msg), "warn": lambda: warn(msg, nxt), "fail": lambda: bad(msg, nxt)}.get(level, lambda: warn(msg, nxt))()
+        except Exception as e:  # noqa: BLE001  项目的代码出错不让自检崩
+            bad(f"项目的执行工具 {name} 自检出错：{e}", f"看 executors/{name}/executor.py 的 doctor()")
     if (cfg.get("executors") or {}).get("api") or any((t or {}).get("platform") == "api" for t in (cfg.get("targets") or {}).values()):
         check_api(qa)
     if login and executor != "ego":
